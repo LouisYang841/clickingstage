@@ -105,3 +105,12 @@ pub fn load(dir: &Path, choice: i32) -> Result<(Source, String), i32> {
     }
     Err(-5)
 }
+
+// Use the confirmed identifier, never a row index that can shift on import.
+pub fn remove(dir: &Path, id: &str) -> Result<(), i32> {
+    let store = Store::open(dir).map_err(|_| -2)?;
+    if !store.exists(id) || !store.ids().iter().any(|entry| entry == id) {
+        return Err(-7);
+    }
+    store.remove(id).map_err(|_| -9)
+}

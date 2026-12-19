@@ -4,8 +4,7 @@ public class Test {
     public void accept(int index, byte[] b) {}
     static native int verify();
     public static void main(String[] args) {
-        if (Gesture.TAP.move(true, 1, -3) != Gesture.TAP
-            || Gesture.TAP.move(true, 0, -8) != Gesture.TAP
+        if (Gesture.TAP.move(true, 1, -3) != Gesture.TAP || Gesture.TAP.move(true, 0, -8) != Gesture.TAP
             || Gesture.TAP.move(true, 28, -22) != Gesture.PAT
             || Gesture.TAP.move(true, -20, 1).move(true, 0, -40) != Gesture.PAT
             || Gesture.TAP.move(true, 2, 30) != Gesture.PAT
@@ -13,8 +12,19 @@ public class Test {
             || Gesture.TAP.move(true, 3, -15).move(true, 80, 60) != Gesture.LIFT)
             throw new AssertionError("Gesture direction or lock");
         System.out.println("Gesture direction and lock passed");
+        if (!new java.io.File(args[0]).mkdir())
+            throw new AssertionError("Tests require a fresh directory");
         if (Motion.load(args[0], -1, new Test()) < 1 || verify() != 180)
             throw new AssertionError();
         System.out.println("180 frames passed");
+        java.io.File chars = new java.io.File(args[0], "characters");
+        String[] ids = chars.list();
+        if (ids == null || ids.length != 1)
+            throw new AssertionError("Isolated smoke store");
+        byte[] id = ids[0].getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (Motion.remove(args[0], id) != 1 || Motion.remove(args[0], id) >= 0
+            || Motion.load(args[0], -1, new Test()) < 1)
+            throw new AssertionError("Delete");
+        System.out.println("JNI delete and resume passed");
     }
 }

@@ -40,7 +40,7 @@ fi
 mkdir -p "$work/assets"
 cp LICENSE "$work/assets/GPL.txt"
 cp upstream/clickling/crates/app/assets/sproutling/LICENSE.md "$work/assets/Sproutling.md"
-aapt package -f -A "$work/assets" -M android/AndroidManifest.xml -I "$ANDROID_JAR" -F "$work/base.apk"
+aapt package -f -S android/res -A "$work/assets" -M android/AndroidManifest.xml -I "$ANDROID_JAR" -F "$work/base.apk"
 javac --release 8 -Xlint:-options -cp "$ANDROID_JAR" -d "$work/classes" android/java/*.java
 d8 --min-api 29 --lib "$ANDROID_JAR" --output "$work" "$work"/classes/local/whalelab/*.class
 (cd "$work" && aapt add base.apk classes.dex lib/arm64-v8a/libmotion.so)

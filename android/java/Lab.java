@@ -11,6 +11,7 @@ import android.widget.*;
 import java.io.*;
 import org.json.*;
 public class Lab extends Activity {
+    Home home;
     Player floating, preview;
     Button toggle, pick, library, parts;
     TextView title, status;
@@ -35,13 +36,15 @@ public class Lab extends Activity {
         closePet();
         stage.removeAllViews();
         preview = player(null);
-        stage.addView(preview);
+        stage.addView(
+            preview, new FrameLayout.LayoutParams(preview.span, preview.span, Gravity.CENTER));
+        scalePreview(scalePercent());
         if (show)
             togglePet();
     }
     Player player(WindowManager.LayoutParams w) {
-        Player view = new Player(
-            this, mask, pet.info.optInt("bubbleMs", 1500), dp(w == null ? 200 : 190), w != null);
+        Player view = new Player(this, mask, pet.info.optInt("bubbleMs", 1500),
+            w == null ? dp(200) : overlayPixels(), w != null);
         view.setOnTouchListener(new View.OnTouchListener() {
             float x, y;
             int left, top;
@@ -65,9 +68,8 @@ public class Lab extends Activity {
                             view.event(5, e.getX() - view.padX, e.getY() - view.padY);
                         else if (gesture == Gesture.LIFT) {
                             view.event(3, rx, ry);
-                            Rect bounds =
-                                new Rect(0, 0, getResources().getDisplayMetrics().widthPixels,
-                                    getResources().getDisplayMetrics().heightPixels);
+                            Rect bounds = new Rect(0, 0, getResources().getDisplayMetrics().widthPixels,
+                                getResources().getDisplayMetrics().heightPixels);
                             fx = Math.max(0, Math.min(bounds.width() - view.base, left + (int) dx));
                             fy = Math.max(
                                 0, Math.min(bounds.height() - view.base - dp(48), top + (int) dy));
@@ -111,59 +113,31 @@ public class Lab extends Activity {
         w.alpha = percent / 100f;
         getWindowManager().updateViewLayout(floating, w);
     }
-    void showSettings() {
-        int limit = defaultOpacity();
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(24), dp(14), dp(24), dp(6));
-        TextView value = new TextView(this);
-        value.setTextSize(17);
-        panel.addView(value);
-        SeekBar slider = new SeekBar(this);
-        slider.setMin(10);
-        slider.setMax(100);
-        slider.setProgress(opacity());
-        slider.setContentDescription("悬浮窗不透明度");
-        panel.addView(slider, -1, dp(52));
-        TextView note = new TextView(this);
-        note.setTextSize(14);
-        panel.addView(note);
-        Runnable update = () -> {
-            int n = slider.getProgress();
-            value.setText("悬浮窗不透明度    " + n + "%");
-            boolean warn = n > limit;
-            note.setTextColor(warn ? 0xffaa4200 : 0xff47617b);
-            note.setText(warn ? "超过 " + limit + "% 后，点击透明边缘可能被系统拦截并弹出提示。"
-                : "数值越高越不透明。默认 " + limit + "%，对所有角色生效。");
-            if (preview != null)
-                preview.setAlpha(n / 100f);
-            applyOpacity(n);
-        };
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int progress, boolean user) {
-                update.run();
-                if (user)
-                    getPreferences(0).edit().putInt(OPACITY, progress).apply();
-            }
-            public void onStartTrackingTouch(SeekBar s) {}
-            public void onStopTrackingTouch(SeekBar s) {}
-        });
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
-            .setTitle("悬浮窗设置")
-            .setView(panel)
-            .setNeutralButton("恢复默认", null)
-            .setPositiveButton("完成", null)
-            .create();
-        dialog.setOnDismissListener(d -> {
-            if (preview != null)
-                preview.setAlpha(1f);
-        });
-        dialog.show();
-        dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-            getPreferences(0).edit().remove(OPACITY).apply();
-            slider.setProgress(limit);
-        });
-        update.run();
+    static final String SCALE = "overlayScale";
+    int scalePercent() {
+        return getPreferences(0).getInt(SCALE, 0);
+    }
+    int overlayPixels() {
+        return Math.round(dp(190) * (100 + scalePercent()) / 100f);
+    }
+
+    // Only resize the EGL surface after the slider settles, never during an action.
+    final Runnable resizeOverlay = () -> {
+        if (floating == null || floating.base == overlayPixels())
+            return;
+        int offset = (floating.base - overlayPixels()) / 2;
+        fx += offset;
+        fy += offset;
+        closePet();
+        togglePet();
+        getPreferences(0).edit().putInt("petX", fx).putInt("petY", fy).apply();
+    };
+    void scalePreview(int percent) {
+        if (preview == null)
+            return;
+        float factor = 1 + percent / 100f;
+        preview.setScaleX(factor);
+        preview.setScaleY(factor);
     }
     void togglePet() {
         if (floating != null) {
@@ -171,16 +145,16 @@ public class Lab extends Activity {
             return;
         }
         if (!Settings.canDrawOverlays(this)) {
-            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:" + getPackageName())));
+            startActivity(new Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
             return;
         }
-        WindowManager.LayoutParams w = new WindowManager.LayoutParams(0, 0,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-                | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT);
+        WindowManager.LayoutParams w =
+            new WindowManager.LayoutParams(0, 0, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
         w.alpha = opacity() / 100f;
         w.gravity = Gravity.TOP | Gravity.LEFT;
         Player f = player(w);
@@ -200,14 +174,17 @@ public class Lab extends Activity {
     }
     void activate(Pet next) {
         pet = next;
-        title.setText("clickingstage");
+        title.setText(next.info.optString("name", next.info.optString("id")));
         String author = next.info.optString("artist", "");
-        status.setText("点按互动，左右轻抚摸头");
+        status.setText("轻点互动  ·  左右滑动摸头");
         preferenceKey = "visible." + next.info.optString("id");
         int defaults = defaultParts();
         // Pre-0.7 preferences only recorded parts explicitly turned on.
-        int old = getPreferences(0).getInt("parts." + next.info.optString("name", "") + "." + author, 0);
+        String oldKey = "parts." + next.info.optString("name", "") + "." + author;
+        int old = getPreferences(0).getInt(oldKey, 0);
         mask = getPreferences(0).getInt(preferenceKey, defaults | old);
+        if (getPreferences(0).contains(oldKey))
+            getPreferences(0).edit().putInt(preferenceKey, mask).remove(oldKey).apply();
         card.bind(next.info, getPreferences(0), mask);
         int n = next.info.optJSONArray("options").length();
         parts.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
@@ -271,39 +248,100 @@ public class Lab extends Activity {
         if (loading || pet == null)
             return;
         JSONArray entries = pet.info.optJSONArray("library");
-        String[] names = new String[entries.length()];
-        int current = -1;
-        for (int i = 0; i < names.length; i++) {
-            JSONArray row = entries.optJSONArray(i);
-            String id = row.optString(0), name = row.optString(1);
-            names[i] = name.isEmpty() || id.equals(name) ? id : name + "  ·  " + id;
-            if (id.equals(pet.info.optString("id")))
-                current = i;
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(dp(16), dp(10), dp(16), dp(4));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(rows);
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                                             .setTitle("选择角色")
+                                             .setView(scroll)
+                                             .setNegativeButton("完成", null)
+                                             .create();
+        for (int i = 0; i < entries.length(); i++) {
+            JSONArray item = entries.optJSONArray(i);
+            String id = item.optString(0);
+            String display = item.optString(1).isEmpty() ? id : item.optString(1);
+            boolean selected = id.equals(pet.info.optString("id"));
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout label = new LinearLayout(this);
+            label.setOrientation(LinearLayout.VERTICAL);
+            label.setPadding(dp(12), dp(10), dp(8), dp(10));
+            label.setBackground(home.ripple(selected ? 0xffefedff : Color.TRANSPARENT, 14));
+            TextView name = home.text(
+                display + (selected ? "   ·   当前" : ""), 16, selected ? Home.VIOLET : Home.INK, true);
+            name.setSingleLine();
+            label.addView(name);
+            String origin = getPreferences(0).getString("source." + id, "");
+            String detail = origin.isEmpty() ? (display.equals(id) ? "本地角色包" : id)
+                                             : (display.equals(id) ? origin : origin + "  ·  " + id);
+            TextView sub = home.text(detail, 12, Home.MUTED, false);
+            sub.setSingleLine();
+            label.addView(sub);
+            final int index = i;
+            label.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (!selected)
+                    load(null, index);
+            });
+            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            Button remove = home.button("删除", false);
+            remove.setTextColor(0xffaf334e);
+            remove.setBackground(home.ripple(0xfffff1f3, 12));
+            remove.setContentDescription("删除角色 " + id);
+            remove.setOnClickListener(v -> {
+                String after = entries.length() == 1 ? "删除后将恢复内置角色。"
+                                                     : (selected ? "删除后将切换到其他角色。" : "");
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle("删除「" + display + "」？")
+                    .setMessage("仅删除应用中的这个角色和部件偏好，保留原始 .cvclk 文件。" + after
+                        + "\n\n" + detail)
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("删除",
+                        (d, which) -> {
+                            dialog.dismiss();
+                            load(null, -1, id);
+                        })
+                    .show();
+            });
+            LinearLayout.LayoutParams del = new LinearLayout.LayoutParams(dp(68), dp(46));
+            del.leftMargin = dp(10);
+            row.addView(remove, del);
+            rows.addView(row);
         }
-        new android.app.AlertDialog.Builder(this)
-            .setTitle("选择角色")
-            .setSingleChoiceItems(names, current,
-                (d, i) -> {
-                    d.dismiss();
-                    load(null, i);
-                })
-            .setNegativeButton("取消", null)
-            .show();
+        dialog.show();
     }
     protected void onDestroy() {
+        stage.removeCallbacks(resizeOverlay);
         closePet();
         super.onDestroy();
     }
     void load(Uri uri, int choice) {
+        load(uri, choice, null);
+    }
+    void load(Uri uri, int choice, String deleteId) {
         if (loading)
             return;
         loading = true;
         pick.setEnabled(false);
-        status.setText("正在加载角色…");
+        status.setText(deleteId == null ? "正在加载角色…" : "正在删除角色…");
         new Thread(() -> {
             File dir = getNoBackupFilesDir(), input = new File(dir, "input.cvclk");
             Pet next = new Pet();
             try {
+                if (deleteId != null) {
+                    if (Motion.remove(dir.getAbsolutePath(),
+                            deleteId.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                        != 1)
+                        throw new IOException("角色已变更");
+                    getPreferences(0)
+                        .edit()
+                        .remove("visible." + deleteId)
+                        .remove("source." + deleteId)
+                        .remove("count." + deleteId)
+                        .apply();
+                }
                 if (uri != null)
                     try (InputStream in = getContentResolver().openInputStream(uri);
                         OutputStream out = new FileOutputStream(input)) {
@@ -322,14 +360,18 @@ public class Lab extends Activity {
                     throw new IOException("未能加载角色包 (" + r + ")");
                 PackageCard.remember(getPreferences(0), next.info, filename);
                 runOnUiThread(() -> {
-                    if (!isDestroyed())
+                    if (!isDestroyed()) {
                         activate(next);
+                        if (deleteId != null)
+                            Toast.makeText(this, "角色已删除", Toast.LENGTH_SHORT).show();
+                    }
                 });
             } catch (Exception e) {
-                runOnUiThread(()
-                                  -> status.setText(choice == -2
-                                          ? "导入失败，请检查角色包格式和大小（上限 32 MB）"
-                                          : "角色无法显示，请选择其他角色或重新导入"));
+                runOnUiThread(
+                    ()
+                        -> status.setText(deleteId != null ? "删除或切换失败，请重新打开角色列表"
+                                : choice == -2 ? "导入失败，请检查角色包格式和大小（上限 32 MB）"
+                                               : "角色无法显示，请选择其他角色或重新导入"));
             } finally {
                 input.delete();
                 runOnUiThread(() -> {
@@ -347,73 +389,18 @@ public class Lab extends Activity {
     }
     public void onCreate(Bundle b) {
         super.onCreate(b);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setGravity(Gravity.CENTER);
-        l.setPadding(dp(18), dp(32), dp(18), dp(24));
-        l.setBackgroundColor(0xffedf6ff);
-        title = new TextView(this);
-        title.setText("clickingstage");
-        title.setTextSize(26);
-        title.setTextColor(0xff103765);
-        l.addView(title);
         fx = getPreferences(0).getInt("petX", dp(16));
         fy = getPreferences(0).getInt("petY", dp(120));
-        stage = new FrameLayout(this);
-        l.addView(stage, dp(200), dp(200));
-        status = new TextView(this);
-        status.setTextSize(15);
-        status.setTextColor(0xff28547a);
-        status.setGravity(Gravity.CENTER);
-        card = new PackageCard(this);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
-            Math.min(dp(370), getResources().getDisplayMetrics().widthPixels - dp(36)), -2);
-        cp.setMargins(0, 0, 0, dp(8));
-        l.addView(card, cp);
-        l.addView(status);
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.CENTER);
-        library = new Button(this);
-        library.setText("选择角色");
-        library.setEnabled(false);
+        home = new Home(this);
+        home.build();
         library.setOnClickListener(v -> showLibrary());
-        actions.addView(library, new LinearLayout.LayoutParams(0, -2, 1));
-        parts = new Button(this);
-        parts.setVisibility(View.GONE);
         parts.setOnClickListener(v -> showParts());
-        actions.addView(parts, new LinearLayout.LayoutParams(0, -2, 1));
-        l.addView(actions, cp.width, -2);
-        toggle = new Button(this);
-        toggle.setText("开启悬浮桌宠");
-        toggle.setEnabled(false);
         toggle.setOnClickListener(v -> togglePet());
-        LinearLayout overlayActions = new LinearLayout(this);
-        overlayActions.addView(toggle, new LinearLayout.LayoutParams(0, -2, 1));
-        Button settings = new Button(this);
-        settings.setText("悬浮窗设置");
-        settings.setOnClickListener(v -> showSettings());
-        overlayActions.addView(settings, new LinearLayout.LayoutParams(0, -2, 1));
-        l.addView(overlayActions, cp.width, -2);
-        pick = new Button(this);
-        pick.setText("导入 .cvclk 角色包");
-        pick.setAllCaps(false);
         pick.setOnClickListener(v
             -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                                           .setType("*/*")
                                           .addCategory(Intent.CATEGORY_OPENABLE),
                 42));
-        l.addView(pick);
-        TextView foot = new TextView(this);
-        foot.setGravity(Gravity.CENTER);
-        foot.setTextSize(12);
-        foot.setTextColor(0xff47617b);
-        foot.setText("左右滑动摸头，向上滑动提起后可自由拖动。\nClickling 1.1.0 · "
-            + "GPL-3.0+\nSproutling © yayameowmeow · CC BY-SA 4.0");
-        l.addView(foot);
-        scroll.addView(l);
-        setContentView(scroll);
         load(null, -1);
     }
 }

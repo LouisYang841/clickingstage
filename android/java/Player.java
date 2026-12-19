@@ -11,13 +11,14 @@ import android.widget.*;
 import java.nio.charset.StandardCharsets;
 final class Player extends FrameLayout implements TextureView.SurfaceTextureListener {
     final TextureView screen;
+    final boolean overlay;
     final TextView speech;
     final int mask, ms, base, padX, padY, span;
     // The extra pixels are drawing space only. Keep the original touch target.
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (padX != 0 && Build.VERSION.SDK_INT >= 35) {
+        if (overlay && Build.VERSION.SDK_INT >= 35) {
             post(() -> {
                 if (!isAttachedToWindow())
                     return;
@@ -49,14 +50,15 @@ final class Player extends FrameLayout implements TextureView.SurfaceTextureList
     }
     Player(Context ctx, int flags, int duration, int basePixels, boolean overlay) {
         super(ctx);
+        this.overlay = overlay;
         mask = flags;
         ms = Math.min(10000, Math.max(500, duration));
         screen = new TextureView(ctx);
         screen.setOpaque(false);
         screen.setSurfaceTextureListener(this);
         base = basePixels;
-        padX = overlay ? Math.round(base * 90f / 220) : 0;
-        padY = overlay ? Math.round(base * 64f / 220) : 0;
+        padX = Math.round(base * (overlay ? 90f : 56f) / 220);
+        padY = overlay ? Math.round(base * 64f / 220) : padX;
         span = base + 2 * padX;
         LayoutParams sp = new LayoutParams(span, span, Gravity.TOP | Gravity.LEFT);
         addView(screen, sp);

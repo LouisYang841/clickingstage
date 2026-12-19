@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <jni.h>
 #include <stdbool.h>
+#include <stddef.h>
 extern int load_pet(void*, const char*, int);
 typedef struct {
     JNIEnv* e;
@@ -64,3 +65,18 @@ JNIEXPORT jint JNICALL Java_local_whalelab_Test_verify(JNIEnv* env, jclass cls) 
     return verify();
 }
 #endif
+
+extern int remove_pet(const char*, const unsigned char*, size_t);
+JNIEXPORT jint JNICALL Java_local_whalelab_Motion_remove(JNIEnv* e, jclass cls, jstring path,
+                                                         jbyteArray id) {
+    jsize n = (*e)->GetArrayLength(e, id);
+    if (n <= 0 || n > 255) return -7;
+    unsigned char name[255];
+    (*e)->GetByteArrayRegion(e, id, 0, n, (jbyte*)name);
+    if ((*e)->ExceptionCheck(e)) return -7;
+    const char* p = (*e)->GetStringUTFChars(e, path, NULL);
+    if (!p) return -8;
+    int result = remove_pet(p, name, (size_t)n);
+    (*e)->ReleaseStringUTFChars(e, path, p);
+    return result;
+}

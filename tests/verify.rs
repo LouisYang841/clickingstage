@@ -91,6 +91,20 @@ fn verify_packages() {
     let (_,resumed)=library::load(&output,-1).unwrap();
     let resume:Value=serde_json::from_str(&resumed).unwrap();
     assert_eq!(resume["id"],list[1][0]);
+    assert!(library::remove(&output, "..").is_err());
+    let first = list[0][0].as_str().unwrap();
+    let second = list[1][0].as_str().unwrap();
+    library::remove(&output, second).unwrap();
+    assert!(library::remove(&output, second).is_err());
+    let (_, remaining) = library::load(&output, -1).unwrap();
+    let current: Value = serde_json::from_str(&remaining).unwrap();
+    assert_eq!(current["id"], first);
+    assert_eq!(current["library"].as_array().unwrap().len(), 1);
+    library::remove(&output, first).unwrap();
+    let (_, fallback) = library::load(&output, -1).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&fallback).unwrap()["bundled"], true);
+    assert!(output.join("input.cvclk").exists());
+    eprintln!("Delete active, stale ID, final fallback and original document passed");
     eprintln!("Two characters, 0/7 options, metadata, toggles and resume passed");
 }
 

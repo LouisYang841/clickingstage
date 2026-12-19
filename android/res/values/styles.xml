@@ -1,0 +1,10 @@
+<resources>
+    <style name="StageTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#6253D5</item>
+        <item name="android:windowBackground">#F6F6FC</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">#F6F6FC</item>
+        <item name="android:navigationBarColor">#F6F6FC</item>
+    </style>
+</resources>

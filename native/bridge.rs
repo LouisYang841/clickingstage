@@ -72,3 +72,14 @@ pub unsafe extern "C" fn scene_event(ctx:*mut c_void,code:i32,x:f32,y:f32){
    }
  }})
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn remove_pet(path: *const c_char, id: *const u8, len: usize) -> i32 {
+    let Ok(path) = unsafe { CStr::from_ptr(path) }.to_str() else { return -1 };
+    let bytes = unsafe { std::slice::from_raw_parts(id, len) };
+    let Ok(id) = std::str::from_utf8(bytes) else { return -1 };
+    match library::remove(Path::new(path), id) {
+        Ok(()) => 1,
+        Err(code) => code,
+    }
+}

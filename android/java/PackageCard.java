@@ -23,19 +23,19 @@ final class PackageCard extends LinearLayout {
         super(activity);
         host = activity;
         setOrientation(VERTICAL);
-        setPadding(dp(16), dp(11), dp(16), dp(11));
+        setPadding(dp(20), dp(15), dp(20), dp(15));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xfaffffff);
         bg.setCornerRadius(dp(18));
-        bg.setStroke(dp(1), 0xffd5e6f4);
+        bg.setStroke(dp(1), 0xffeeeeff);
         setBackground(bg);
         setVisibility(GONE);
-        TextView heading = line(12, 0xff2164ae);
-        heading.setText("角色包信息     ·     点按查看详情  ›");
-        file = line(17, 0xff102f50);
+        TextView heading = line(14, 0xff6253d5);
+        heading.setText("角色包详情   ›");
+        file = line(19, 0xff252541);
         file.setTypeface(Typeface.DEFAULT_BOLD);
-        credit = line(14, 0xff294c6a);
-        stats = line(13, 0xff47617b);
+        credit = line(14, 0xff444469);
+        stats = line(13, 0xff676982);
         setOnClickListener(v -> details());
     }
     private int dp(int value) {
@@ -90,8 +90,8 @@ final class PackageCard extends LinearLayout {
         name = meta.optString("name", "").trim();
         if (name.isEmpty())
             name = id;
-        file.setText(source);
-        credit.setText("角色  " + name + "    ·    作者  " + artist);
+        file.setText(source.startsWith("本地角色包（") ? name : source);
+        credit.setText("作者  " + artist);
         JSONArray list = meta.optJSONArray("options");
         int enabled = 0;
         for (int i = 0; i < list.length(); i++)
