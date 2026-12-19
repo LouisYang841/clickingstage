@@ -12,6 +12,17 @@ public class Test {
             || Gesture.TAP.move(true, 3, -15).move(true, 80, 60) != Gesture.LIFT)
             throw new AssertionError("Gesture direction or lock");
         System.out.println("Gesture direction and lock passed");
+        for (int extent : new int[]{3000, 2120, 1080}) {
+            for (int size : new int[]{250, 499, 748}) {
+                int left = OverlayBounds.position(-5000, extent, size);
+                int right = OverlayBounds.position(5000, extent, size);
+                if (left != -(size/2) || extent - right != size - size/2
+                    || OverlayBounds.position(0, extent, size) != 0
+                    || OverlayBounds.position(extent-size, extent, size) != extent-size)
+                    throw new AssertionError("Overlay edge or visible touch area");
+            }
+        }
+        System.out.println("Full display edges and offscreen limits passed");
         if (!new java.io.File(args[0]).mkdir())
             throw new AssertionError("Tests require a fresh directory");
         if (Motion.load(args[0], -1, new Test()) < 1 || verify() != 180)

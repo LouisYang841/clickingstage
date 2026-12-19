@@ -43,12 +43,31 @@ public class Lab extends Activity {
         if (show)
             togglePet();
     }
+    // The overlay belongs to the whole display, even if the activity is split-screen.
+    @SuppressWarnings("deprecation")
+    Rect overlayDisplay() {
+        WindowManager wm = getWindowManager();
+        if (Build.VERSION.SDK_INT >= 30)
+            return wm.getMaximumWindowMetrics().getBounds();
+        Point size = new Point();
+        wm.getDefaultDisplay().getRealSize(size);
+        return new Rect(0, 0, size.x, size.y);
+    }
+
+    void place(Player view, WindowManager.LayoutParams w, Rect display, int x, int y) {
+        fx = OverlayBounds.position(x, display.width(), view.base);
+        fy = OverlayBounds.position(y, display.height(), view.base);
+        w.x = fx - view.padX;
+        w.y = fy - view.padY;
+    }
+
     Player player(WindowManager.LayoutParams w) {
         Player view = new Player(this, mask, pet.info.optInt("bubbleMs", 1500),
             w == null ? dp(200) : overlayPixels(), w != null);
         view.setOnTouchListener(new View.OnTouchListener() {
             float x, y;
             int left, top;
+            Rect bounds;
             Gesture gesture = Gesture.TAP;
             final float density = getResources().getDisplayMetrics().density;
             public boolean onTouch(View v, MotionEvent e) {
@@ -58,6 +77,7 @@ public class Lab extends Activity {
                         v.getParent().requestDisallowInterceptTouchEvent(true);
                         x = rx;
                         y = ry;
+                        if (w != null) bounds = overlayDisplay();
                         left = fx;
                         top = fy;
                         gesture = Gesture.TAP;
@@ -69,13 +89,7 @@ public class Lab extends Activity {
                             view.event(5, e.getX() - view.padX, e.getY() - view.padY);
                         else if (gesture == Gesture.LIFT) {
                             view.event(3, rx, ry);
-                            Rect bounds = new Rect(0, 0, getResources().getDisplayMetrics().widthPixels,
-                                getResources().getDisplayMetrics().heightPixels);
-                            fx = Math.max(0, Math.min(bounds.width() - view.base, left + (int) dx));
-                            fy = Math.max(
-                                0, Math.min(bounds.height() - view.base - dp(48), top + (int) dy));
-                            w.x = fx - view.padX;
-                            w.y = fy - view.padY;
+                            place(view, w, bounds, left + Math.round(dx), top + Math.round(dy));
                             Reports.guard(Lab.this, "移动悬浮窗失败",
                                 () -> getWindowManager().updateViewLayout(v, w));
                         }
@@ -163,15 +177,17 @@ public class Lab extends Activity {
                     | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                     | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
+        // Use the display origin rather than the status bar or keyboard frame.
+        w.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setFitInsetsTypes(0);
+            w.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        }
         w.alpha = opacity() / 100f;
         w.gravity = Gravity.TOP | Gravity.LEFT;
         Player f = player(w);
-        fx = Math.max(0, Math.min(getResources().getDisplayMetrics().widthPixels - f.base, fx));
-        fy = Math.max(
-            0, Math.min(getResources().getDisplayMetrics().heightPixels - f.base - dp(48), fy));
         w.width = w.height = f.span;
-        w.x = fx - f.padX;
-        w.y = fy - f.padY;
+        place(f, w, overlayDisplay(), fx, fy);
         try {
             getWindowManager().addView(f, w);
             floating = f;
