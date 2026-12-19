@@ -45,7 +45,8 @@ public class Lab extends Activity {
         view.setOnTouchListener(new View.OnTouchListener() {
             float x, y;
             int left, top;
-            boolean moved, rub;
+            Gesture gesture = Gesture.TAP;
+            final float density = getResources().getDisplayMetrics().density;
             public boolean onTouch(View v, MotionEvent e) {
                 float rx = e.getRawX(), ry = e.getRawY(), dx = rx - x, dy = ry - y;
                 switch (e.getActionMasked()) {
@@ -55,17 +56,14 @@ public class Lab extends Activity {
                         y = ry;
                         left = fx;
                         top = fy;
-                        moved = rub = false;
+                        gesture = Gesture.TAP;
                         view.event(1, rx, ry);
                         break;
                     case MotionEvent.ACTION_MOVE:
-                        if (!moved && Math.hypot(dx, dy) > dp(5)) {
-                            moved = true;
-                            rub = w == null || e.getEventTime() - e.getDownTime() > 380;
-                        }
-                        if (moved && rub)
+                        gesture = gesture.move(w != null, dx / density, dy / density);
+                        if (gesture == Gesture.PAT)
                             view.event(5, e.getX() - view.padX, e.getY() - view.padY);
-                        else if (moved) {
+                        else if (gesture == Gesture.LIFT) {
                             view.event(3, rx, ry);
                             Rect bounds =
                                 new Rect(0, 0, getResources().getDisplayMetrics().widthPixels,
@@ -80,12 +78,12 @@ public class Lab extends Activity {
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        if (moved && !rub)
+                        if (gesture == Gesture.LIFT)
                             getPreferences(0).edit().putInt("petX", fx).putInt("petY", fy).apply();
-                        view.event(moved                   ? (rub ? 6 : 4)
-                                : e.getActionMasked() == 1 ? 2
-                                                           : 6,
-                            rx, ry);
+                        int end = gesture == Gesture.LIFT ? 4 : 6;
+                        if (gesture == Gesture.TAP && e.getActionMasked() == MotionEvent.ACTION_UP)
+                            end = 2;
+                        view.event(end, rx, ry);
                         break;
                 }
                 return true;
@@ -411,7 +409,7 @@ public class Lab extends Activity {
         foot.setGravity(Gravity.CENTER);
         foot.setTextSize(12);
         foot.setTextColor(0xff47617b);
-        foot.setText("拖动悬浮角色可移动，按住片刻再滑动可摸头。\nClickling 1.1.0 · "
+        foot.setText("左右滑动摸头，向上滑动提起后可自由拖动。\nClickling 1.1.0 · "
             + "GPL-3.0+\nSproutling © yayameowmeow · CC BY-SA 4.0");
         l.addView(foot);
         scroll.addView(l);

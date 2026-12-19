@@ -28,7 +28,7 @@ if [ "$mode" = smoke ]; then set -- -DSTAGE_VERIFY; else set --; fi
     -o "$work/lib/arm64-v8a/libmotion.so"
 if [ "$mode" = smoke ]; then
     # Runs on ARM64 Android with a local JDK (Termux), without a device shell.
-    javac --release 8 -d "$work/classes" android/java/Motion.java tests/Test.java
+    javac --release 8 -d "$work/classes" android/java/Motion.java android/java/Gesture.java tests/Test.java
     TMPDIR="$work" java -Djava.library.path="$work/lib/arm64-v8a" -cp "$work/classes" local.whalelab.Test "$work/store"
     exit
 fi
