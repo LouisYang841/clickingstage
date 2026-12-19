@@ -93,6 +93,80 @@ public class Lab extends Activity {
         });
         return view;
     }
+    // Keep a single preference for the whole overlay, independent of character.
+    static final String OPACITY = "overlayOpacity";
+    int defaultOpacity() {
+        // Only API 35+ uses a smaller touch region than the drawing surface.
+        if (Build.VERSION.SDK_INT < 35)
+            return 100;
+        android.hardware.input.InputManager input =
+            getSystemService(android.hardware.input.InputManager.class);
+        return (int) Math.floor(input.getMaximumObscuringOpacityForTouch() * 100f);
+    }
+    int opacity() {
+        return getPreferences(0).getInt(OPACITY, defaultOpacity());
+    }
+    void applyOpacity(int percent) {
+        if (floating == null)
+            return;
+        WindowManager.LayoutParams w = (WindowManager.LayoutParams) floating.getLayoutParams();
+        w.alpha = percent / 100f;
+        getWindowManager().updateViewLayout(floating, w);
+    }
+    void showSettings() {
+        int limit = defaultOpacity();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(24), dp(14), dp(24), dp(6));
+        TextView value = new TextView(this);
+        value.setTextSize(17);
+        panel.addView(value);
+        SeekBar slider = new SeekBar(this);
+        slider.setMin(10);
+        slider.setMax(100);
+        slider.setProgress(opacity());
+        slider.setContentDescription("悬浮窗不透明度");
+        panel.addView(slider, -1, dp(52));
+        TextView note = new TextView(this);
+        note.setTextSize(14);
+        panel.addView(note);
+        Runnable update = () -> {
+            int n = slider.getProgress();
+            value.setText("悬浮窗不透明度    " + n + "%");
+            boolean warn = n > limit;
+            note.setTextColor(warn ? 0xffaa4200 : 0xff47617b);
+            note.setText(warn ? "超过 " + limit + "% 后，点击透明边缘可能被系统拦截并弹出提示。"
+                : "数值越高越不透明。默认 " + limit + "%，对所有角色生效。");
+            if (preview != null)
+                preview.setAlpha(n / 100f);
+            applyOpacity(n);
+        };
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int progress, boolean user) {
+                update.run();
+                if (user)
+                    getPreferences(0).edit().putInt(OPACITY, progress).apply();
+            }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+        });
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+            .setTitle("悬浮窗设置")
+            .setView(panel)
+            .setNeutralButton("恢复默认", null)
+            .setPositiveButton("完成", null)
+            .create();
+        dialog.setOnDismissListener(d -> {
+            if (preview != null)
+                preview.setAlpha(1f);
+        });
+        dialog.show();
+        dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            getPreferences(0).edit().remove(OPACITY).apply();
+            slider.setProgress(limit);
+        });
+        update.run();
+    }
     void togglePet() {
         if (floating != null) {
             closePet();
@@ -109,6 +183,7 @@ public class Lab extends Activity {
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                 | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT);
+        w.alpha = opacity() / 100f;
         w.gravity = Gravity.TOP | Gravity.LEFT;
         Player f = player(w);
         fx = Math.max(0, Math.min(getResources().getDisplayMetrics().widthPixels - f.base, fx));
@@ -316,7 +391,13 @@ public class Lab extends Activity {
         toggle.setText("开启悬浮桌宠");
         toggle.setEnabled(false);
         toggle.setOnClickListener(v -> togglePet());
-        l.addView(toggle);
+        LinearLayout overlayActions = new LinearLayout(this);
+        overlayActions.addView(toggle, new LinearLayout.LayoutParams(0, -2, 1));
+        Button settings = new Button(this);
+        settings.setText("悬浮窗设置");
+        settings.setOnClickListener(v -> showSettings());
+        overlayActions.addView(settings, new LinearLayout.LayoutParams(0, -2, 1));
+        l.addView(overlayActions, cp.width, -2);
         pick = new Button(this);
         pick.setText("导入 .cvclk 角色包");
         pick.setAllCaps(false);

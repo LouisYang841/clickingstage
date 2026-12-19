@@ -43,14 +43,14 @@ void* glproc(const char* n) {
     return sym ? sym : (lookup ? lookup(n) : NULL);
 }
 extern int scene_init(int, unsigned);
-extern void scene_draw(int, int, int);
+extern int scene_draw(int, int, int);
 extern void scene_event(void*, int, float, float);
 JNIEXPORT jint JNICALL Java_local_whalelab_Motion_init(JNIEnv* e, jclass c, jint n, jint mask) {
     return scene_init(n, mask);
 }
-JNIEXPORT void JNICALL Java_local_whalelab_Motion_draw(JNIEnv* e, jclass c, jint n, jint dx,
+JNIEXPORT jboolean JNICALL Java_local_whalelab_Motion_draw(JNIEnv* e, jclass c, jint n, jint dx,
                                                        jint dy) {
-    scene_draw(n, dx, dy);
+    return scene_draw(n, dx, dy) != 0;
 }
 JNIEXPORT void JNICALL Java_local_whalelab_Motion_event(JNIEnv* e, jclass c, jobject v, jint code,
                                                         jfloat x, jfloat y) {

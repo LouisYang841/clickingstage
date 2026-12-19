@@ -2,6 +2,7 @@
 pub extern "C" fn verify()->i32{
  verify_packages();
  let src=SOURCE.lock().unwrap().clone().unwrap();
+ verify_lines(&src);
  let tx=gfx::Textures::default();
  let mut p=pet::Pet::init(src.ch.clone(),&src.decoded,&tx,2.);
  let mut n=0;
@@ -91,4 +92,31 @@ fn verify_packages() {
     let resume:Value=serde_json::from_str(&resumed).unwrap();
     assert_eq!(resume["id"],list[1][0]);
     eprintln!("Two characters, 0/7 options, metadata, toggles and resume passed");
+}
+
+fn verify_lines(src: &Source) {
+    let tx = gfx::Textures::default();
+    let mut ch = src.ch.clone();
+    ch.insert("bubble".into(), json!(true));
+    ch.insert("idleMs".into(), json!(1000));
+    ch.insert("idleLines".into(), json!(["idle"]));
+    ch.insert("patLineGap".into(), json!(3));
+    ch.insert("patLines".into(), json!(["pat"]));
+    let mut pet = pet::Pet::init(ch, &src.decoded, &tx, 2.);
+    pet.tick(0., &tx);
+    assert!(!pet.has_line());
+    pet.tick(1.5, &tx);
+    assert_eq!(pet.event(7, 0., 0., 1.5).as_deref(), Some("idle"));
+    assert!(!pet.has_line());
+    let mut replies = Vec::new();
+    for i in 0..60 {
+        let t = 10. + i as f64 / 60.;
+        let x = 220. + (i as f32 * 0.4).sin() * 40.;
+        if let Some(text) = pet.event(5, x, 160., t) {
+            assert!(t >= 10.5);
+            replies.push(text);
+        }
+    }
+    assert_eq!(replies, ["pat"]);
+    eprintln!("Idle timer and pat cooldown passed");
 }

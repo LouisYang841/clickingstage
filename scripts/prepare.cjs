@@ -35,12 +35,17 @@ const methods = [
   fs.readFileSync('native/state.inc','utf8'), 'impl Pet {',
   get(498,646), get(736,747),             // transitions, pose frames, parameters
   get(881,959), get(999,1059),           // head transform, breathing, press
-  get(1300,1389), get(1390,1489), '}', get(1510,1523), get(2034,2046).replace('&egui::Context','&Textures'),        // lift, swing, petting
+  get(1300,1389), get(1390,1498)
+    .replace(/let other = self.bubble.*;/,'let other = now < self.bubble_until && self.last_source != "patLines";')
+    .replace('self.say("patLines", now, audio);','self.say("patLines", now);'), '}', get(1538,1564), get(1510,1523), get(2034,2046).replace('&egui::Context','&Textures'),        // lift, swing, petting
   get(2209,2282), get(2355,2601),   // layer order and OpenGL draw list
   fs.readFileSync('native/events.inc','utf8')
     .replaceAll('CANCEL_PRESS',get(1749,1759))
     .replace('DRAG_SPEED',get(1775,1778)),
-  get(1817,1824), get(1835,1871), get(1904,1917).replace('spawn_particle(&ctx','spawn_particle(tx'), get(1918,1923), get(1944,1949),
+  get(1817,1824), get(1835,1871), get(1872,1879).replace('!lines::pool(&self.ch, "idleLines").is_empty()', 'self.has_idle')
+    .replace('self.bubble.is_none()', 'now >= self.bubble_until'),
+  'self.say("idleLines", now);', get(1885,1889),
+  get(1904,1917).replace('spawn_particle(&ctx','spawn_particle(tx'), get(1918,1923), get(1944,1949),
   ' self.trans_tick(now); self.pose_tick(now); let mut list=self.build_list(now,ms,tx);',
   get(2303,2312),
   ' self.fx.paint(tx, &mut list, &env); list } }',
@@ -56,10 +61,7 @@ out('pet', methods
   .replaceAll('now, ms, audio','now, ms')
   .replace(/^.*(self.sound_down\(audio|crate::react::quiet).*$/gm,'')
   .replace(/        if let Some\(eyes\) = &self.eyes \{[^]*?\n        \}/,'')
-  .replace(/                if tok == "head" && let Some\(eyes\)[^]*?\n                \}/,'')
-
-  .replace(/let o = \(\(p.x - tb.*;/,'let o = ((p.x-self.geo.w*0.5)/(self.geo.size*0.5)).clamp(-1.,1.)*self.flip();')
-  .replace('self.solid_at(p)','true'));
+  .replace(/                if tok == "head" && let Some\(eyes\)[^]*?\n                \}/,''));
 
 // Retain Clickling's shapes, rasterizer, color selection and keyframe motion.
 // Replace desktop texture ownership and egui mesh submission with GLES quads.

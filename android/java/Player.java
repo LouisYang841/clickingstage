@@ -110,7 +110,8 @@ final class Player extends FrameLayout implements TextureView.SurfaceTextureList
             clock.postFrameCallback(this);
         }
         public void doFrame(long frameTimeNanos) {
-            Motion.draw(size, padX, padY);
+            if (Motion.draw(size, padX, padY))
+                Motion.event(Player.this, 7, 0, 0); // Deliver a scheduled line on this GL thread.
             if (eglSwapBuffers(display, window))
                 clock.postFrameCallback(this);
         }

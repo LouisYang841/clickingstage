@@ -20,6 +20,9 @@ impl Rect {
     pub fn from_min_size(min: Pos2, size: Pos2) -> Self { Self { min, size } }
     pub fn width(self) -> f32 { self.size.x }
     pub fn height(self) -> f32 { self.size.y }
+    pub fn center(self) -> Pos2 {
+        pos2(self.min.x + self.size.x * 0.5, self.min.y + self.size.y * 0.5)
+    }
 }
 pub fn pos2(x: f32, y: f32) -> Pos2 { Pos2 { x, y } }
 pub use pos2 as vec2;

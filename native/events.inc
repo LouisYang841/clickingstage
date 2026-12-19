@@ -2,6 +2,7 @@
     pub fn init(ch:Obj,decoded:&std::collections::HashMap<String,crate::img::Decoded>,tx:&Textures,ppp:f32)->Self{
         let mut p=Self{ch,ppp,pose_cur:["head1","body"],..Default::default()};
         p.cfg.size=p.geo.size;
+        p.has_idle = !lines::pool(&p.ch,"idleLines").is_empty();
         p.pet_imgs = ["petImg1","petImg2","petImg3"].map(|slot| decoded.get(slot).map(|d| {
             let mut im = d.first().clone();
             crate::img::premultiply(&mut im);
@@ -10,12 +11,21 @@
         p.assets=Some(CharAssets::build(tx,decoded,&p.ch,p.params()));
         p.rig.sync(&p.ch,decoded,tx,p.geo.size,p.ppp);p.schedule_blink(0.);p
     }
+    fn say(&mut self, key: &'static str, now: f64) {
+        if !b(&self.ch,"bubble",true) { return; }
+        if let Some(text) = self.picker.pick(&self.ch,key) {
+            self.last_source = key;
+            self.bubble_until = now + f(&self.ch,"bubbleMs",1500.).clamp(500.,10000.) as f64 / 1000.;
+            self.pending = Some(text);
+        }
+    }
+    pub fn has_line(&self) -> bool { self.pending.is_some() }
     pub fn event(&mut self,code:i32,x:f32,y:f32,now:f64)->Option<String>{
         let ms=now*1000.;let cur=[x/self.ppp,y/self.ppp];
-        let mut line="";
+
         match code {
           1=>{self.press(now,ms);self.prev=cur;self.drag_t=now;}
-          2=>{self.release(now);line="lines";}
+          2=>{self.release(now);self.say("lines",now);}
           3=>{
             if !self.dragging{
                 self.dragging=true;
@@ -32,14 +42,12 @@
           }
           4=>{self.dragging=false;self.hold_end(now);self.transition("drop",now);}
           5=>{if self.down{CANCEL_PRESS}
-             let started=self.pat.active;
              self.pat_move(Pos2{x:cur[0],y:cur[1]},now,ms);
-             if !started&&self.pat.active {line="patLines";}
           }
           6=>{self.release(now);self.pat_rest(now);}
           _=>{}
         }
-        if line!=""&&b(&self.ch,"bubble",true){return self.picker.pick(&self.ch,line)}None
+        self.pending.take()
     }
     pub fn tick(&mut self,now:f64,tx:&Textures)->DrawList{
        let ms=now*1000.;let mut wake=f64::INFINITY;

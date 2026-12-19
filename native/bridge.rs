@@ -55,12 +55,13 @@ pub extern "C" fn scene_init(px:i32,enabled:u32)->i32{
  SCENE.with(|slot|*slot.borrow_mut()=Some(Scene{gl,renderer,tex:tx,pet:p,t:Instant::now()}));0
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn scene_draw(px:i32,dx:i32,dy:i32){
+pub extern "C" fn scene_draw(px:i32,dx:i32,dy:i32)->i32{
  SCENE.with(|slot|{if let Some(sc)=slot.borrow_mut().as_mut(){
     let mut list=sc.pet.tick(sc.t.elapsed().as_secs_f64(),&sc.tex);
     if dx!=0||dy!=0 {for v in &mut list.verts {v.pos[0]+=dx as f32;v.pos[1]+=dy as f32;}}
     unsafe{sc.gl.clear_color(0.,0.,0.,0.);sc.gl.clear(glow::COLOR_BUFFER_BIT);sc.renderer.paint(&sc.gl,[px as u32;2],&list);}
- }})
+    return sc.pet.has_line() as i32;
+ } 0 })
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scene_event(ctx:*mut c_void,code:i32,x:f32,y:f32){
