@@ -4,6 +4,13 @@ final class Motion {
     static {
         System.loadLibrary("motion");
     }
+    private static native byte[] takeDetail();
+    static IllegalStateException failure(String step, int code) {
+        byte[] raw = takeDetail();
+        String message = raw == null ? "原生模块未提供更多信息"
+                                     : new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+        return new IllegalStateException(step + " (" + code + ")\n" + message);
+    }
     static native int load(String folder, int choice, Object receiver);
     static native int remove(String folder, byte[] id);
     static native int init(int pixels, int mask);

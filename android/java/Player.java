@@ -46,7 +46,9 @@ final class Player extends FrameLayout implements TextureView.SurfaceTextureList
     void event(int code, float x, float y) {
         Handler h = worker;
         if (h != null)
-            h.post(() -> Motion.event(this, code, x, y));
+            h.post(()
+                       -> Reports.guard(
+                           getContext(), "角色互动失败", () -> Motion.event(this, code, x, y)));
     }
     Player(Context ctx, int flags, int duration, int basePixels, boolean overlay) {
         super(ctx);
@@ -90,32 +92,59 @@ final class Player extends FrameLayout implements TextureView.SurfaceTextureList
             surface = s;
             size = n;
         }
+        volatile boolean detached;
+        IllegalStateException eglError(String step) {
+            return new IllegalStateException(
+                step + " (EGL 0x" + Integer.toHexString(eglGetError()) + ")");
+        }
+        void fail(Throwable problem) {
+            if (detached)
+                return;
+            Reports.error(getContext(), overlay ? "悬浮窗渲染失败" : "角色预览失败", problem);
+            post(() -> {
+                if (session != this)
+                    return;
+                speech.setText("渲染失败，请重新加载角色");
+                speech.setVisibility(VISIBLE);
+            });
+        }
         void start() {
             display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
             int[] tmp = new int[2];
             if (!eglInitialize(display, tmp, 0, tmp, 1))
-                throw new IllegalStateException("EGL initialize");
+                throw eglError("eglInitialize");
             EGLConfig[] cfg = new EGLConfig[1];
             int[] attrs = {EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
                 EGL_RENDERABLE_TYPE, 64, EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_NONE};
             if (!eglChooseConfig(display, attrs, 0, cfg, 0, 1, tmp, 0) || tmp[0] < 1)
-                throw new IllegalStateException("GLES 3");
+                throw eglError("eglChooseConfig GLES 3");
             context = eglCreateContext(display, cfg[0], EGL_NO_CONTEXT,
                 new int[] {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE}, 0);
+            if (context == EGL_NO_CONTEXT)
+                throw eglError("eglCreateContext");
             window = eglCreateWindowSurface(display, cfg[0], surface, new int[] {EGL_NONE}, 0);
+            if (window == EGL_NO_SURFACE)
+                throw eglError("eglCreateWindowSurface");
             if (!eglMakeCurrent(display, window, window, context))
-                throw new IllegalStateException("surface");
+                throw eglError("eglMakeCurrent");
             int result = Motion.init(base, mask);
             if (result != 0)
-                throw new IllegalStateException("Clickling GL " + result);
+                throw Motion.failure("Clickling GL", result);
             clock = Choreographer.getInstance();
             clock.postFrameCallback(this);
         }
         public void doFrame(long frameTimeNanos) {
-            if (Motion.draw(size, padX, padY))
-                Motion.event(Player.this, 7, 0, 0); // Deliver a scheduled line on this GL thread.
-            if (eglSwapBuffers(display, window))
+            if (detached)
+                return;
+            try {
+                if (Motion.draw(size, padX, padY))
+                    Motion.event(Player.this, 7, 0, 0);
+                if (!eglSwapBuffers(display, window))
+                    throw eglError("eglSwapBuffers");
                 clock.postFrameCallback(this);
+            } catch (RuntimeException | LinkageError e) {
+                fail(e);
+            }
         }
         void close() {
             if (clock != null)
@@ -143,17 +172,14 @@ final class Player extends FrameLayout implements TextureView.SurfaceTextureList
         worker.post(() -> {
             try {
                 run.start();
-            } catch (Exception e) {
-                android.util.Log.e("ClickingStageGL", "init", e);
-                post(() -> {
-                    speech.setText("渲染失败 " + e.getMessage());
-                    speech.setVisibility(VISIBLE);
-                });
+            } catch (RuntimeException | LinkageError e) {
+                run.fail(e);
             }
         });
     }
     public boolean onSurfaceTextureDestroyed(SurfaceTexture s) {
         Session run = session;
+        run.detached = true;
         worker.post(run::close);
         worker = null;
         session = null;

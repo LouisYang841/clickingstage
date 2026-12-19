@@ -17,6 +17,16 @@ public class Test {
         if (Motion.load(args[0], -1, new Test()) < 1 || verify() != 180)
             throw new AssertionError();
         System.out.println("180 frames passed");
+        java.nio.file.Path input = java.nio.file.Paths.get(args[0], "input.cvclk");
+        try {
+            java.nio.file.Files.write(input, "bad input".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            int code = Motion.load(args[0], -2, new Test());
+            String reason = Motion.failure("import",code).getMessage();
+            if (code != -3 || !reason.contains("Clickling 导入失败") || !reason.contains("cvclk")
+                || Motion.failure("import",code).getMessage().contains("cvclk"))
+                throw new AssertionError(reason);
+            System.out.println("Invalid package preserved original JNI error once");
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
         java.io.File chars = new java.io.File(args[0], "characters");
         String[] ids = chars.list();
         if (ids == null || ids.length != 1)

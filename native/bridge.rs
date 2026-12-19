@@ -21,6 +21,7 @@ mod bubble{use super::Color32;pub fn color(s:&str)->Option<Color32>{let h=s.stri
 mod app{pub fn reduce_motion()->bool{false}pub fn lite()->bool{false}}
 #[path="../generated/defaults.rs"] mod defaults;
 mod library;
+mod diagnostics;
 use clickling_core::{store::Store,bundle,js::Obj};
 use std::{sync::{Mutex,Arc},cell::RefCell,ffi::{c_void,c_char,CStr},path::Path,collections::HashMap,time::Instant};
 use glow::HasContext;
@@ -35,6 +36,7 @@ unsafe extern "C" {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn load_pet(ctx:*mut c_void,path:*const c_char,choice:i32)->i32 {
+ diagnostics::clear();
  let Ok(path)=unsafe{CStr::from_ptr(path)}.to_str() else{return -1};
  let (source,info) = match library::load(Path::new(path), choice) {
     Ok(value) => value,
@@ -45,11 +47,12 @@ pub unsafe extern "C" fn load_pet(ctx:*mut c_void,path:*const c_char,choice:i32)
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn scene_init(px:i32,enabled:u32)->i32{
- let Some(src)=SOURCE.lock().unwrap().clone()else{return -1};
+ diagnostics::clear();
+ let Some(src)=SOURCE.lock().unwrap().clone()else{return diagnostics::fail(-1,"未加载角色")};
  let c=library::visible(&src,enabled);
  let gl=unsafe{glow::Context::from_loader_function_cstr(|n|glproc(n.as_ptr()))};
  let tx=gfx::Textures::default();
- let renderer=match unsafe{gfx::Renderer::new(&gl,tx.clone())}{Ok(r)=>r,Err(e)=>{eprintln!("GL: {e}");return -2}};
+ let renderer=match unsafe{gfx::Renderer::new(&gl,tx.clone())}{Ok(r)=>r,Err(e)=>{return diagnostics::fail(-2,e)}};
  let mut p=pet::Pet::init(c,&src.decoded,&tx,px as f32/220.);
  p.transition("appear",0.);
  SCENE.with(|slot|*slot.borrow_mut()=Some(Scene{gl,renderer,tex:tx,pet:p,t:Instant::now()}));0
@@ -75,6 +78,7 @@ pub unsafe extern "C" fn scene_event(ctx:*mut c_void,code:i32,x:f32,y:f32){
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn remove_pet(path: *const c_char, id: *const u8, len: usize) -> i32 {
+    diagnostics::clear();
     let Ok(path) = unsafe { CStr::from_ptr(path) }.to_str() else { return -1 };
     let bytes = unsafe { std::slice::from_raw_parts(id, len) };
     let Ok(id) = std::str::from_utf8(bytes) else { return -1 };

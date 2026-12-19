@@ -26,7 +26,8 @@ public class Lab extends Activity {
     }
     void closePet() {
         if (floating != null) {
-            getWindowManager().removeView(floating);
+            Player old = floating;
+            Reports.guard(this, "关闭悬浮窗失败", () -> getWindowManager().removeView(old));
             floating = null;
             toggle.setText("开启悬浮桌宠");
         }
@@ -75,7 +76,8 @@ public class Lab extends Activity {
                                 0, Math.min(bounds.height() - view.base - dp(48), top + (int) dy));
                             w.x = fx - view.padX;
                             w.y = fy - view.padY;
-                            getWindowManager().updateViewLayout(v, w);
+                            Reports.guard(Lab.this, "移动悬浮窗失败",
+                                () -> getWindowManager().updateViewLayout(v, w));
                         }
                         break;
                     case MotionEvent.ACTION_UP:
@@ -111,7 +113,7 @@ public class Lab extends Activity {
             return;
         WindowManager.LayoutParams w = (WindowManager.LayoutParams) floating.getLayoutParams();
         w.alpha = percent / 100f;
-        getWindowManager().updateViewLayout(floating, w);
+        Reports.guard(this, "调整悬浮窗失败", () -> getWindowManager().updateViewLayout(floating, w));
     }
     static final String SCALE = "overlayScale";
     int scalePercent() {
@@ -140,6 +142,9 @@ public class Lab extends Activity {
         preview.setScaleY(factor);
     }
     void togglePet() {
+        Reports.guard(this, "开启悬浮窗失败", this::changeOverlay);
+    }
+    void changeOverlay() {
         if (floating != null) {
             closePet();
             return;
@@ -169,7 +174,7 @@ public class Lab extends Activity {
             floating = f;
             toggle.setText("关闭悬浮桌宠");
         } catch (WindowManager.BadTokenException | SecurityException ex) {
-            Toast.makeText(this, "请检查悬浮窗权限", Toast.LENGTH_LONG).show();
+            Reports.error(this, "开启悬浮窗失败，请检查权限", ex);
         }
     }
     void activate(Pet next) {
@@ -196,10 +201,24 @@ public class Lab extends Activity {
             int skipped = next.info.optInt("skipped"), missing = next.info.optInt("missing");
             int unknown = next.info.optInt("unknown") + next.info.optInt("dropped");
             String msg = "已导入 " + added + " 个角色";
-            if (skipped + missing + unknown > 0)
+            if (skipped + missing + unknown > 0) {
                 msg += "，跳过 " + skipped + " 个角色，缺少 " + missing + " 项资源，未识别或丢弃 "
                     + unknown + " 个部件";
-            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                StringBuilder details = new StringBuilder(msg);
+                JSONArray reasons = next.info.optJSONArray("skipReasons");
+                if (reasons != null) {
+                    for (int i = 0; i < reasons.length(); i++) {
+                        JSONArray row = reasons.optJSONArray(i);
+                        details.append("\n")
+                            .append(row.optString(0))
+                            .append(" · ")
+                            .append(row.optString(1));
+                    }
+                }
+                Reports.report(this, "角色包部分导入成功", details.toString());
+            } else {
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            }
         }
         rebuild();
         toggle.setEnabled(true);
@@ -215,6 +234,9 @@ public class Lab extends Activity {
         return flags;
     }
     void applyParts(int flags) {
+        Reports.guard(this, "应用部件设置失败", () -> updateParts(flags));
+    }
+    void updateParts(int flags) {
         mask = flags;
         card.bind(pet.info, getPreferences(0), mask);
         getPreferences(0).edit().putInt(preferenceKey, mask).apply();
@@ -282,7 +304,8 @@ public class Lab extends Activity {
             label.addView(sub);
             final int index = i;
             label.setOnClickListener(v -> {
-                if (actions.close()) return;
+                if (actions.close())
+                    return;
                 dialog.dismiss();
                 if (!selected)
                     load(null, index);
@@ -326,14 +349,20 @@ public class Lab extends Activity {
         pick.setEnabled(false);
         status.setText(deleteId == null ? "正在加载角色…" : "正在删除角色…");
         new Thread(() -> {
-            File dir = getNoBackupFilesDir(), input = new File(dir, "input.cvclk");
-            Pet next = new Pet();
+            String step = deleteId != null ? "删除角色"
+                : choice == -2             ? "导入角色包"
+                : choice == -1             ? "恢复角色"
+                                           : "切换角色";
+            File input = null;
             try {
+                File dir = getNoBackupFilesDir();
+                Pet next = new Pet();
                 if (deleteId != null) {
-                    if (Motion.remove(dir.getAbsolutePath(),
-                            deleteId.getBytes(java.nio.charset.StandardCharsets.UTF_8))
-                        != 1)
-                        throw new IOException("角色已变更");
+                    int result = Motion.remove(dir.getAbsolutePath(),
+                        deleteId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    if (result != 1)
+                        throw Motion.failure("Store.remove", result);
+                    step = "角色已删除，切换角色";
                     getPreferences(0)
                         .edit()
                         .remove("visible." + deleteId)
@@ -341,50 +370,71 @@ public class Lab extends Activity {
                         .remove("count." + deleteId)
                         .apply();
                 }
-                if (uri != null)
+                if (uri != null) {
+                    input = new File(dir, "input.cvclk");
                     try (InputStream in = getContentResolver().openInputStream(uri);
                         OutputStream out = new FileOutputStream(input)) {
+                        if (in == null)
+                            throw new IOException("文件提供程序未返回可读数据");
                         byte[] buf = new byte[32768];
                         int n, total = 0;
-                        while ((n = in.read(buf)) > 0) {
+                        while ((n = in.read(buf)) != -1) {
                             if ((total += n) > 32 * 1024 * 1024)
-                                throw new IOException("角色包超过 32 MB");
+                                throw new IOException("角色包超过 32 MiB 上限");
                             out.write(buf, 0, n);
                         }
+                        if (total == 0)
+                            throw new IOException("角色包为空（0 字节）");
                     }
-
+                }
                 String filename = PackageCard.displayName(getContentResolver(), uri);
                 int r = Motion.load(dir.getAbsolutePath(), choice, next);
-                if (r < 0)
-                    throw new IOException("未能加载角色包 (" + r + ")");
+                if (r != 1)
+                    throw Motion.failure("Clickling.load", r);
                 PackageCard.remember(getPreferences(0), next.info, filename);
                 runOnUiThread(() -> {
-                    if (!isDestroyed()) {
-                        activate(next);
+                    if (!isDestroyed() && !isFinishing()) {
+                        Reports.guard(this, "显示角色失败", () -> activate(next));
                         if (deleteId != null)
                             Toast.makeText(this, "角色已删除", Toast.LENGTH_SHORT).show();
                     }
                 });
-            } catch (Exception e) {
-                runOnUiThread(
-                    ()
-                        -> status.setText(deleteId != null ? "删除或切换失败，请重新打开角色列表"
-                                : choice == -2 ? "导入失败，请检查角色包格式和大小（上限 32 MB）"
-                                               : "角色无法显示，请选择其他角色或重新导入"));
+            } catch (Exception | LinkageError e) {
+                String title = step + "失败";
+                Reports.error(this, title, e);
+                runOnUiThread(() -> {
+                    if (!isDestroyed())
+                        status.setText(pet == null ? title : "轻点互动  ·  左右滑动摸头");
+                });
             } finally {
-                input.delete();
+                if (input != null && input.exists() && !input.delete())
+                    Reports.report(this, "清理临时文件失败", "无法删除本次导入的临时副本。");
                 runOnUiThread(() -> {
                     loading = false;
                     library.setEnabled(pet != null);
                     pick.setEnabled(true);
                 });
             }
-        }).start();
+        }, "CharacterIO").start();
+    }
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        ((Reports) getApplication()).resume(this);
+    }
+    @Override
+    protected void onPause() {
+        ((Reports) getApplication()).pause(this);
+        super.onPause();
     }
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == 42 && result == RESULT_OK && data != null && data.getData() != null)
-            load(data.getData(), -2);
+        if (request == 42 && result == RESULT_OK) {
+            if (data == null || data.getData() == null)
+                Reports.report(this, "导入角色包失败", "文件选择器没有返回文件地址。");
+            else
+                load(data.getData(), -2);
+        }
     }
     public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -392,14 +442,16 @@ public class Lab extends Activity {
         fy = getPreferences(0).getInt("petY", dp(120));
         home = new Home(this);
         home.build();
-        library.setOnClickListener(v -> showLibrary());
-        parts.setOnClickListener(v -> showParts());
+        library.setOnClickListener(v -> Reports.guard(this, "打开角色列表失败", this::showLibrary));
+        parts.setOnClickListener(v -> Reports.guard(this, "打开部件列表失败", this::showParts));
         toggle.setOnClickListener(v -> togglePet());
         pick.setOnClickListener(v
-            -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                                          .setType("*/*")
-                                          .addCategory(Intent.CATEGORY_OPENABLE),
-                42));
+            -> Reports.guard(this, "打开文件选择器失败",
+                ()
+                    -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                                  .setType("*/*")
+                                                  .addCategory(Intent.CATEGORY_OPENABLE),
+                        42)));
         load(null, -1);
     }
 }

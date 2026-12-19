@@ -80,3 +80,13 @@ JNIEXPORT jint JNICALL Java_local_whalelab_Motion_remove(JNIEnv* e, jclass cls, 
     (*e)->ReleaseStringUTFChars(e, path, p);
     return result;
 }
+
+extern size_t take_detail(unsigned char*, size_t);
+JNIEXPORT jbyteArray JNICALL Java_local_whalelab_Motion_takeDetail(JNIEnv* e, jclass cls) {
+    unsigned char message[8000];
+    size_t n = take_detail(message, sizeof(message));
+    if (!n) return NULL;
+    jbyteArray bytes = (*e)->NewByteArray(e, (jsize)n);
+    if (bytes) (*e)->SetByteArrayRegion(e, bytes, 0, (jsize)n, (jbyte*)message);
+    return bytes;
+}
