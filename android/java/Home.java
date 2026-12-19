@@ -75,7 +75,7 @@ final class Home {
         bar.addView(mark, dp(40), dp(40));
         flex(bar, brand, 10);
         bar.setMinimumHeight(dp(48));
-        TextView credits = text("v0.10.0  ·  基于 Clickling 1.1.0  ·  GPL-3.0-or-later\n"
+        TextView credits = text("v0.10.1  ·  基于 Clickling 1.1.0  ·  GPL-3.0-or-later\n"
                 + "Sproutling © yayameowmeow  ·  CC BY-SA 4.0", 12, 0xff70717d, false);
         credits.setGravity(Gravity.END);
         credits.setLineSpacing(dp(2), 1f);

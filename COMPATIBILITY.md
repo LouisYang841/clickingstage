@@ -1,6 +1,6 @@
 # Android 播放兼容性
 
-本次核对以 clickingStage 0.10.0 和 [Clickling 1.1.0](https://github.com/yayameowmeow/clickling/tree/b5808dbd7b0a6a47f95baea1dc8aaa6a146d7e95) 为准。表格记录了源代码的接入范围。自动测试覆盖的项目列在下方，未逐包验证 BUG Clicker 的行为。
+本次核对以 clickingStage 0.10.1 和 [Clickling 1.1.0](https://github.com/yayameowmeow/clickling/tree/b5808dbd7b0a6a47f95baea1dc8aaa6a146d7e95) 为准。表格记录了源代码的接入范围。自动测试覆盖的项目列在下方，未逐包验证 BUG Clicker 的行为。
 
 | 范围 | Android 已接入 | 差异或缺口 |
 | --- | --- | --- |
