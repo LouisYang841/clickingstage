@@ -105,6 +105,9 @@ public class Lab extends Activity {
             getSystemService(android.hardware.input.InputManager.class);
         return (int) Math.floor(input.getMaximumObscuringOpacityForTouch() * 100f);
     }
+    int opacityWarningLimit() {
+        return Math.min(80, defaultOpacity());
+    }
     int opacity() {
         return getPreferences(0).getInt(OPACITY, defaultOpacity());
     }

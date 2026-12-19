@@ -23,7 +23,12 @@ public final class Reports extends Application {
 
     private static final class Issue {
         final String title, text;
+        final boolean previousCrash;
         Issue(String title, String text) {
+            this(title, text, false);
+        }
+        Issue(String title, String text, boolean previousCrash) {
+            this.previousCrash = previousCrash;
             this.title = title;
             this.text = text;
         }
@@ -58,7 +63,7 @@ public final class Reports extends Application {
         if (last.isFile()) {
             try {
                 String text = new String(Files.readAllBytes(last.toPath()), StandardCharsets.UTF_8);
-                pending.add(new Issue("上次运行异常退出", text));
+                pending.add(new Issue("上次运行异常退出", text, true));
                 Files.deleteIfExists(last.toPath());
             } catch (IOException ignored) {
                 // A failed read must not stop startup.
@@ -135,7 +140,26 @@ public final class Reports extends Application {
         details.setTextSize(13);
         details.setTextColor(Home.INK);
         details.setPadding(host.dp(22), host.dp(12), host.dp(22), host.dp(16));
-        scroll.addView(details);
+        if (issue.previousCrash) {
+            LinearLayout content = new LinearLayout(host);
+            content.setOrientation(LinearLayout.VERTICAL);
+            int current = host.opacity();
+            int limit = host.opacityWarningLimit();
+            boolean high = current > limit;
+            String advice = high
+                ? "若退出前出现系统触摸拦截提示，请在「悬浮窗设置」中将不透明度降至 " + limit + "% 或以下再试。"
+                : "高于 " + limit + "% 时可能触发系统触摸拦截。当前设置在建议范围内。";
+            TextView hint = new TextView(host);
+            hint.setText("悬浮窗不透明度当前为 " + current + "%。" + advice);
+            hint.setTextSize(14);
+            hint.setTextColor(high ? 0xffaa2338 : Home.MUTED);
+            hint.setPadding(host.dp(22), host.dp(12), host.dp(22), host.dp(8));
+            content.addView(hint);
+            content.addView(details);
+            scroll.addView(content);
+        } else {
+            scroll.addView(details);
+        }
         AlertDialog box = new AlertDialog.Builder(host)
                               .setTitle(issue.title)
                               .setView(scroll)

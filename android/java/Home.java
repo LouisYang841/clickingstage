@@ -163,7 +163,7 @@ final class Home {
         SeekBar opacity = slider(10, 100, a.opacity(), "悬浮窗不透明度");
         TextView opacityLabel = text("不透明度", 14, INK, true);
         TextView alpha = control(panel, opacityLabel, opacity);
-        int warningLimit = Math.min(80, limit);
+        int warningLimit = a.opacityWarningLimit();
         int red = 0xffcb233b;
         TextView note = text("", 12, MUTED, false);
         add(panel, note, -2, 0);
