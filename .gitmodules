@@ -1,0 +1,3 @@
+[submodule "upstream/clickling"]
+	path = upstream/clickling
+	url = https://github.com/yayameowmeow/clickling.git

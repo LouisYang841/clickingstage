@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+exclude = ["upstream/clickling"]
+
+[package]
+name = "whalelab"
+version = "0.7.0"
+license = "GPL-3.0-or-later"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+path = "native/bridge.rs"
+
+[features]
+verify = []
+
+[dependencies]
+clickling-core = { path = "upstream/clickling/crates/core" }
+glow = "0.17"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+png = "0.18"
+serde_json = "1"
+rand = "0.9"
+
+[profile.release]
+opt-level = 2
+panic = "abort"

@@ -1,0 +1,17 @@
+/build/
+/generated/
+/target/
+/local.properties
+*.apk
+*.idsig
+*.jks
+*.keystore
+*.p12
+*.pem
+*.cvclk
+*.cvpart
+.env*
+*.log
+.idea/
+.DS_Store
+/cargo-home/

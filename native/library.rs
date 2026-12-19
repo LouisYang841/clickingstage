@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use crate::{Source, assets::CharAssets, dolls::PREFIXES};
+use clickling_core::{bundle, store::Store};
+use serde_json::{json, Value};
+use std::path::Path;
+
+// 0..11 belong to Clickling rigs. Leave room before the three doll slots.
+const TOP: usize = 16;
+
+fn label(part: &Value) -> &str {
+    let settings = &part["s"];
+    if let Some(name) = settings["name"].as_str().filter(|n| !n.trim().is_empty()) {
+        return name;
+    }
+    match part["kind"].as_str() {
+        Some("ear") if settings["drop"] == true => "垂耳",
+        Some("ear") if settings["ant"] == true => "触角",
+        Some("ear") => "耳朵",
+        Some("tail") if settings["head"] == true => "发束",
+        Some("tail") => "尾巴",
+        Some("wing") => "翅膀",
+        _ => "道具",
+    }
+}
+
+pub fn options(source: &Source) -> Vec<Value> {
+    let mut list = Vec::new();
+    if let Some(parts) = source.ch.get("rig").and_then(Value::as_array) {
+        for (i, part) in parts.iter().enumerate().take(TOP) {
+            list.push(json!({"index": i, "id": part["id"], "name": label(part),
+                             "on": part["on"] != false}));
+        }
+    }
+    for (i, &prefix) in PREFIXES.iter().enumerate() {
+        if source.decoded.contains_key(prefix) {
+            list.push(json!({"index": TOP+i, "id": prefix, "name": format!("头顶挂件 {}", i+1),
+                "on": source.ch.get(&format!("{prefix}On")) != Some(&Value::Bool(false))}));
+        }
+    }
+    list
+}
+
+// Apply visibility only to a scene copy. The imported character stays untouched.
+pub fn visible(source: &Source, mask: u32) -> clickling_core::js::Obj {
+    let mut ch = source.ch.clone();
+    if let Some(parts) = ch.get_mut("rig").and_then(Value::as_array_mut) {
+        for (i, part) in parts.iter_mut().enumerate().take(TOP) {
+            part["on"] = json!(mask & (1 << i) != 0);
+        }
+    }
+    for (i, &prefix) in PREFIXES.iter().enumerate() {
+        if source.decoded.contains_key(prefix) {
+            ch.insert(format!("{prefix}On"), json!(mask & (1 << (TOP+i)) != 0));
+        }
+    }
+    ch
+}
+
+// -2 imports a document, -1 resumes, nonnegative indices select from Store::list.
+pub fn load(dir: &Path, choice: i32) -> Result<(Source, String), i32> {
+    let store = Store::open(dir).map_err(|_| -2)?;
+    let active = dir.join("active");
+    let mut report = bundle::ImportResult::default();
+    let mut bundled = false;
+    let ids = match choice {
+        -2 => {
+            report = bundle::import_file(&store, &dir.join("input.cvclk"), &|_| None,
+                                         &Default::default()).map_err(|_| -3)?;
+            if report.added.is_empty() { return Err(-4); }
+            report.added.clone()
+        }
+        -1 => {
+            let mut ids = store.ids();
+            if let Ok(last) = std::fs::read_to_string(&active) {
+                if let Some(i) = ids.iter().position(|id| id == &last) { ids.swap(0, i); }
+            }
+            if ids.is_empty() {
+                bundled = true;
+                ids.push(crate::defaults::install(&store, false).map_err(|_| -5)?);
+            }
+            ids
+        }
+        n if n >= 0 => vec![store.ids().get(n as usize).ok_or(-7)?.clone()],
+        _ => return Err(-7),
+    };
+    for id in ids {
+        let ch = store.read(&id);
+        let decoded = CharAssets::decode(&store, &id, &ch);
+        if !decoded.contains_key("body") && !decoded.contains_key("head1") { continue; }
+        let source = Source { ch, decoded };
+        let ch = &source.ch;
+        let info = json!({
+            "id": id, "name": ch.get("name"),
+            "bundled": bundled, "addedIds": report.added,
+            "author": ch.get("author"), "locked": ch.get("locked"), "protected": ch.get("protected"),
+            "lines": ch.get("lines").and_then(Value::as_array).map_or(0, Vec::len),
+            "poses": (["head1","head2","head3","head4","head5","body","body2"].iter().filter(|s| source.decoded.contains_key(**s)).count()),
+            "artist": ch.get("author").and_then(|a| a.get("name")).and_then(Value::as_str).unwrap_or(""),
+            "options": options(&source), "bubbleMs": ch.get("bubbleMs"),
+            "library": store.list(), "added": report.added.len(), "skipped": report.skipped.len(),
+            "missing": report.missing, "unknown": report.unknown_parts, "dropped": report.dropped_parts
+        });
+        std::fs::write(&active, &id).map_err(|_| -6)?;
+        return Ok((source, info.to_string()));
+    }
+    Err(-5)
+}
