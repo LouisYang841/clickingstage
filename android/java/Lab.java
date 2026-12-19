@@ -127,13 +127,13 @@ public class Lab extends Activity {
     }
     void activate(Pet next) {
         pet = next;
-        title.setText(next.info.optString("name", "小鲸桌宠"));
+        title.setText("clickingstage");
         String author = next.info.optString("artist", "");
         status.setText("点按互动，左右轻抚摸头");
         preferenceKey = "visible." + next.info.optString("id");
         int defaults = defaultParts();
         // Pre-0.7 preferences only recorded parts explicitly turned on.
-        int old = getPreferences(0).getInt("parts." + title.getText() + "." + author, 0);
+        int old = getPreferences(0).getInt("parts." + next.info.optString("name", "") + "." + author, 0);
         mask = getPreferences(0).getInt(preferenceKey, defaults | old);
         card.bind(next.info, getPreferences(0), mask);
         int n = next.info.optJSONArray("options").length();
@@ -282,7 +282,7 @@ public class Lab extends Activity {
         l.setPadding(dp(18), dp(32), dp(18), dp(24));
         l.setBackgroundColor(0xffedf6ff);
         title = new TextView(this);
-        title.setText("小鲸桌宠");
+        title.setText("clickingstage");
         title.setTextSize(26);
         title.setTextColor(0xff103765);
         l.addView(title);

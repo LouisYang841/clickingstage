@@ -58,7 +58,7 @@ JNIEXPORT void JNICALL Java_local_whalelab_Motion_event(JNIEnv* e, jclass c, job
     if (s.fn) scene_event(&s, code, x, y);
 }
 
-#ifdef WHALE_VERIFY
+#ifdef STAGE_VERIFY
 extern int verify(void);
 JNIEXPORT jint JNICALL Java_local_whalelab_Test_verify(JNIEnv* env, jclass cls) {
     return verify();

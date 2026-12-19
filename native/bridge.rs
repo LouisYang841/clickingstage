@@ -12,6 +12,9 @@
 #[derive(Clone,Copy)]pub struct Pos2{x:f32,y:f32}
 impl std::ops::Sub for Pos2{type Output=Self;fn sub(self,b:Self)->Self{Self{x:self.x-b.x,y:self.y-b.y}}}
 impl Pos2{fn length(self)->f32{self.x.hypot(self.y)}}
+mod particles;
+#[path="../generated/fx.rs"] mod fx;
+#[derive(Clone, Copy)]
 struct Color32([u8;3]);
 impl Color32{const BLACK:Self=Self([0;3]);fn r(&self)->u8{self.0[0]} fn g(&self)->u8{self.0[1]} fn b(&self)->u8{self.0[2]}}
 mod bubble{use super::Color32;pub fn color(s:&str)->Option<Color32>{let h=s.strip_prefix('#')?;let p=|i:usize|u8::from_str_radix(h.get(i..i+2)?,16).ok();Some(Color32([p(0)?,p(2)?,p(4)?]))}}

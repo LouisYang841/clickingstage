@@ -141,7 +141,7 @@ final class Player extends FrameLayout implements TextureView.SurfaceTextureList
             try {
                 run.start();
             } catch (Exception e) {
-                android.util.Log.e("WhaleGL", "init", e);
+                android.util.Log.e("ClickingStageGL", "init", e);
                 post(() -> {
                     speech.setText("渲染失败 " + e.getMessage());
                     speech.setVisibility(VISIBLE);

@@ -19,6 +19,8 @@ pub extern "C" fn verify()->i32{
     _=>{}
    }
    let list=p.tick(now,&tx);
+   if i==12 { assert!(!p.particles_active()); }
+   if i==112 { assert!(p.particles_active()); assert!(p.state_for_test(now).starts_with("head4")); }
    if [1,30,42,48,49,60].contains(&i) {let mut r=[1e6f32,1e6f32,-1e6f32,-1e6f32];for v in &list.verts {for j in 0..2 {r[j]=r[j].min(v.pos[j]/2.);r[j+2]=r[j+2].max(v.pos[j]/2.)}}eprintln!("bounds {i} {r:?}");}
    if list.verts.is_empty()||list.verts.iter().any(|v|!v.pos.iter().all(|x|x.is_finite())){return -1}
    if [1,12,42,112,175].contains(&i){eprintln!("frame {i}: {} triangles {}",list.verts.len()/3,p.state_for_test(now));}
@@ -30,7 +32,7 @@ pub extern "C" fn verify()->i32{
 // Generate a two-character document in a temporary directory. No user files.
 fn verify_packages() {
     use serde_json::Value;
-    let base = std::env::temp_dir().join(format!("whalestage-{}",std::process::id()));
+    let base = std::env::temp_dir().join(format!("clickingstage-{}",std::process::id()));
     let output=base.join("reader");
     std::fs::create_dir_all(&output).unwrap();
     let writer=Store::open(&base.join("writer")).unwrap();

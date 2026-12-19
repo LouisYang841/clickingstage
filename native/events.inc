@@ -2,6 +2,11 @@
     pub fn init(ch:Obj,decoded:&std::collections::HashMap<String,crate::img::Decoded>,tx:&Textures,ppp:f32)->Self{
         let mut p=Self{ch,ppp,pose_cur:["head1","body"],..Default::default()};
         p.cfg.size=p.geo.size;
+        p.pet_imgs = ["petImg1","petImg2","petImg3"].map(|slot| decoded.get(slot).map(|d| {
+            let mut im = d.first().clone();
+            crate::img::premultiply(&mut im);
+            crate::particles::Sprite::upload(tx,crate::img::to_pixels(im))
+        }));
         p.assets=Some(CharAssets::build(tx,decoded,&p.ch,p.params()));
         p.rig.sync(&p.ch,decoded,tx,p.geo.size,p.ppp);p.schedule_blink(0.);p
     }
@@ -38,4 +43,3 @@
     }
     pub fn tick(&mut self,now:f64,tx:&Textures)->DrawList{
        let ms=now*1000.;let mut wake=f64::INFINITY;
-       if self.pat.active&&now>=self.pat.active_until{self.pat_rest(now);}

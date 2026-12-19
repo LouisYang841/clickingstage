@@ -22,9 +22,9 @@ case "$mode" in
     *) echo "Usage: sh scripts/build.sh [apk|smoke]" >&2; exit 2 ;;
 esac
 "$CARGO" build --locked --release --target "$target" "$@"
-if [ "$mode" = smoke ]; then set -- -DWHALE_VERIFY; else set --; fi
+if [ "$mode" = smoke ]; then set -- -DSTAGE_VERIFY; else set --; fi
 "$CC_ANDROID" "$@" -shared -fPIC -Wl,-z,max-page-size=16384,--gc-sections,-z,defs,-s \
-    native/jni.c "$CARGO_TARGET_DIR/$target/release/libwhalelab.a" -lm -ldl \
+    native/jni.c "$CARGO_TARGET_DIR/$target/release/libclickingstage.a" -lm -ldl \
     -o "$work/lib/arm64-v8a/libmotion.so"
 if [ "$mode" = smoke ]; then
     # Runs on ARM64 Android with a local JDK (Termux), without a device shell.
@@ -51,7 +51,7 @@ if [ ! -f "$key" ]; then
     keytool -genkeypair -alias androiddebugkey -keystore "$key" -storepass android \
         -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug"
 fi
-apk=build/WhaleStage-arm64-debug.apk
+apk=build/clickingstage-arm64-debug.apk
 apksigner sign --ks "$key" --ks-pass pass:android --out "$apk" "$work/aligned.apk"
 apksigner verify "$apk"
 printf 'Verified %s\n' "$apk"

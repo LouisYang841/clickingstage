@@ -1,4 +1,4 @@
-# WhaleStage · 小鲸桌宠
+# clickingstage
 
 在 Android 上预览和悬浮播放 BUG Clicker 的 `.cvclk` 角色包。项目通过 Git 子模块引用 [Clickling 1.1.0](https://github.com/yayameowmeow/clickling/tree/b5808dbd7b0a6a47f95baea1dc8aaa6a146d7e95)，由社区独立维护。
 
@@ -7,6 +7,7 @@
 支持 ARM64、Android 10 及以上、OpenGL ES 3.0。首次启动会加载 Sproutling。点「导入 .cvclk 角色包」选择本机文件（上限 32 MiB）。点「选择角色」切换已导入的角色，点「显示部件」调整当前角色的可见部件或恢复默认值。
 
 - 点角色包信息栏查看作者、包内角色数、台词数量及包中提供的使用说明。旧版没有保存的文件名与数量会显示为未记录。
+- 角色包启用摸头时，在预览区左右来回滑动可触发表情与粒子。粒子种类、颜色、速度和自定义图片由角色包配置决定。普通连点沿用 Clickling 的按下和松开动作。
 - 开启悬浮桌宠需要系统悬浮窗权限。点按互动，拖动移动，按住片刻再滑动摸头。悬浮窗跟随应用进程，系统回收进程时会消失。Android 15 以下的透明边缘可能拦截触摸。
 - 角色包经系统文件选择器读取，角色与偏好保存在应用私有目录。应用没有联网权限。仓库和安装包不包含用户导入的角色包。
 - 兼容程度取决于 Clickling 的导入支持和 Android 适配。支持多角色、动态部件和三个头顶挂件槽。尚未接入独立 .cvpart 导入、声音、桌面全局输入、完整编辑器及所有桌面端选项。请遵守作者授权。
@@ -16,11 +17,11 @@
 构建脚本默认使用 Linux x86_64 的 NDK 工具链。准备 Git、Node.js 18+、JDK 17+、近期稳定版 Rust（2024 edition）、Android SDK Platform 35、Build Tools 35.0.0 和 NDK r27 或更新版本。将 ANDROID_HOME 和 ANDROID_NDK_HOME 分别指向 SDK 和 NDK 目录。
 
 ```sh
-git clone --recurse-submodules https://github.com/LouisYang841/whalestage-android.git
-cd whalestage-android
+git clone --recurse-submodules https://github.com/LouisYang841/clickingstage.git
+cd clickingstage
 rustup target add aarch64-linux-android
 sh scripts/build.sh
-adb install -r build/WhaleStage-arm64-debug.apk
+adb install -r build/clickingstage-arm64-debug.apk
 ```
 
 首次构建会在 build/ 下生成本地调试签名。更新同一应用请保留原签名。已克隆主仓库时可用 `git submodule update --init --recursive` 补齐依赖。
