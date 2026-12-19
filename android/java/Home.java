@@ -67,7 +67,7 @@ final class Home {
     }
     LinearLayout header(boolean wide) {
         LinearLayout bar = box(false);
-        TextView brand = text("clickingstage", 24, INK, true);
+        TextView brand = text("clickingStage", 24, INK, true);
         brand.setLetterSpacing(-0.035f);
         brand.setGravity(Gravity.CENTER_VERTICAL);
         ImageView mark = new ImageView(a);
@@ -75,7 +75,7 @@ final class Home {
         bar.addView(mark, dp(40), dp(40));
         flex(bar, brand, 10);
         bar.setMinimumHeight(dp(48));
-        TextView credits = text("v0.10.0  ·  Clickling 1.1.0  ·  GPL-3.0-or-later\n"
+        TextView credits = text("v0.10.0  ·  基于 Clickling 1.1.0  ·  GPL-3.0-or-later\n"
                 + "Sproutling © yayameowmeow  ·  CC BY-SA 4.0", 12, 0xff70717d, false);
         credits.setGravity(Gravity.END);
         credits.setLineSpacing(dp(2), 1f);

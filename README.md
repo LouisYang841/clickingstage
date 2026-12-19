@@ -1,4 +1,4 @@
-# clickingstage
+# clickingStage
 
 在 Android 上预览和悬浮播放 BUG Clicker 的 `.cvclk` 角色包。项目通过 Git 子模块引用 [Clickling 1.1.0](https://github.com/yayameowmeow/clickling/tree/b5808dbd7b0a6a47f95baea1dc8aaa6a146d7e95)，由社区独立维护。
 
