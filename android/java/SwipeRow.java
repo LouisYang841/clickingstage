@@ -40,12 +40,9 @@ final class SwipeRow extends FrameLayout {
         remove.setVisibility(INVISIBLE);
     }
 
-    // Shrink the label from the right so short names remain identifiable.
     private void reveal(float x) {
         offset = x;
-        LayoutParams lp = (LayoutParams) label.getLayoutParams();
-        lp.rightMargin = Math.round(-x);
-        label.setLayoutParams(lp);
+        label.setTranslationX(x);
         remove.setTranslationX(distance + x);
         remove.setVisibility(x < 0 ? VISIBLE : INVISIBLE);
     }
