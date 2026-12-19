@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package local.whalelab;
 
-import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.*;
@@ -66,7 +65,7 @@ final class Home {
         lp.leftMargin = dp(gap);
         row.addView(v, lp);
     }
-    LinearLayout header() {
+    LinearLayout header(boolean wide) {
         LinearLayout bar = box(false);
         TextView brand = text("clickingstage", 24, INK, true);
         brand.setLetterSpacing(-0.035f);
@@ -75,19 +74,19 @@ final class Home {
         mark.setImageResource(a.getResources().getIdentifier("mark", "drawable", a.getPackageName()));
         bar.addView(mark, dp(40), dp(40));
         flex(bar, brand, 10);
-        Button about = button("关于", false);
-        about.setTextSize(14);
-        about.setBackground(ripple(Color.TRANSPARENT, 14));
-        about.setTextColor(MUTED);
-        about.setOnClickListener(v
-            -> new AlertDialog.Builder(a)
-                .setTitle("clickingstage")
-                .setMessage("版本 0.10.0\n\n基于 Clickling 1.1.0 的 Android 桌宠播放器。\n\n代码采用 "
-                            + "GPL-3.0-or-later 许可。\nSproutling © yayameowmeow · CC BY-SA 4.0")
-                .setPositiveButton("知道了", null)
-                .show());
-        bar.addView(about, dp(58), dp(48));
-        return bar;
+        bar.setMinimumHeight(dp(48));
+        TextView credits = text("v0.10.0  ·  Clickling 1.1.0  ·  GPL-3.0-or-later\n"
+                + "Sproutling © yayameowmeow  ·  CC BY-SA 4.0", 12, 0xff70717d, false);
+        credits.setGravity(Gravity.END);
+        credits.setLineSpacing(dp(2), 1f);
+        if (wide && a.getResources().getConfiguration().fontScale <= 1.3f) {
+            bar.addView(credits, -2, -2);
+            return bar;
+        }
+        LinearLayout stacked = box(true);
+        add(stacked, bar, -2, 0);
+        add(stacked, credits, -2, 6);
+        return stacked;
     }
     FrameLayout scene() {
         FrameLayout hero = new FrameLayout(a);
@@ -245,7 +244,7 @@ final class Home {
                 Math.min(a.getResources().getDisplayMetrics().widthPixels, dp(wide ? 1000 : 530)), -2,
                 Gravity.CENTER));
         scroll.addView(center);
-        add(root, header(), 48, 0);
+        add(root, header(wide), -2, 0);
         LinearLayout body = box(!wide), left = box(true), right = box(true);
         add(root, body, -2, 18);
         if (wide) {
