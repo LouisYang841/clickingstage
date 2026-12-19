@@ -267,7 +267,7 @@ final class Home {
         LinearLayout actions = box(false);
         a.library = button("选择角色", false);
         a.library.setEnabled(false);
-        a.pick = button("＋  导入角色包", false);
+        a.pick = button("＋  导入.cvclk", false);
         flex(actions, a.library, 0);
         flex(actions, a.pick, 12);
         add(right, actions, 48, 0);
