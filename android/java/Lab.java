@@ -253,6 +253,9 @@ public class Lab extends Activity {
         rows.setPadding(dp(16), dp(10), dp(16), dp(4));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(rows);
+        SwipeRow.Group actions = new SwipeRow.Group();
+        scroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> actions.close());
+        rows.addView(home.text("左滑角色可删除", 12, Home.MUTED, false));
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
                                              .setTitle("选择角色")
                                              .setView(scroll)
@@ -263,8 +266,6 @@ public class Lab extends Activity {
             String id = item.optString(0);
             String display = item.optString(1).isEmpty() ? id : item.optString(1);
             boolean selected = id.equals(pet.info.optString("id"));
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout label = new LinearLayout(this);
             label.setOrientation(LinearLayout.VERTICAL);
             label.setPadding(dp(12), dp(10), dp(8), dp(10));
@@ -281,16 +282,17 @@ public class Lab extends Activity {
             label.addView(sub);
             final int index = i;
             label.setOnClickListener(v -> {
+                if (actions.close()) return;
                 dialog.dismiss();
                 if (!selected)
                     load(null, index);
             });
-            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
             Button remove = home.button("删除", false);
             remove.setTextColor(0xffaf334e);
             remove.setBackground(home.ripple(0xfffff1f3, 12));
             remove.setContentDescription("删除角色 " + id);
             remove.setOnClickListener(v -> {
+                actions.close();
                 String after = entries.length() == 1 ? "删除后将恢复内置角色。"
                                                      : (selected ? "删除后将切换到其他角色。" : "");
                 new android.app.AlertDialog.Builder(this)
@@ -305,10 +307,7 @@ public class Lab extends Activity {
                         })
                     .show();
             });
-            LinearLayout.LayoutParams del = new LinearLayout.LayoutParams(dp(68), dp(46));
-            del.leftMargin = dp(10);
-            row.addView(remove, del);
-            rows.addView(row);
+            rows.addView(new SwipeRow(this, actions, label, remove));
         }
         dialog.show();
     }
