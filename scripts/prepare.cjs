@@ -34,6 +34,24 @@ out('gfx',read('gfx').split('/// Shared slot')[0].replace('let ver = egui_glow::
 out('rigview',read('rigview').replace('use egui::Pos2;','use crate::Pos2;'));
 out('dolls',read('dolls').replace('egui::Color32','crate::Color32'));
 
+// Visualizer gives snapshots, not a contiguous desktop stream. Keep Clickling's
+// FFT, six-band onset calculation and pulse tracker, with Android timing and input.
+const react = read('react').split('\n');
+const audio = (a,b) => react.slice(a-1,b).join('\n');
+out('react', [audio(1,1), audio(5,5), audio(11,15), audio(385,648),
+  'impl Analyzer { fn bands(&mut self) -> Frame { let n = self.real.len();',
+  audio(715,728), 'bands } }'].join('\n'));
+
+// Keep the beat path of react_motion and the complete motion key generator.
+// Pass the user's amplitude separately so it scales the finished displacement.
+const beat = [get(1177,1185), get(1219,1228), get(1230,1290)].join('\n')
+  .replace('fn react_motion(&mut self, kind: &str,', 'fn beat(&mut self, amplitude: f32,')
+  .replace('let keyk = kind == "key";', 'let keyk = false;')
+  .replace('if keyk { self.key_n } else { self.beat_n }', 'self.beat_n')
+  .replace('self.motion_keys(&style, &m, keyk, u)', 'self.motion_keys(&style, &m, keyk, u * amplitude)')
+  .replace('self.dolls.beat(&env, strength)', 'self.dolls.beat(&env, strength * amplitude)')
+  .replace('self.rig.beat(strength, now)', 'self.rig.beat(strength * amplitude, now)');
+
 // Keep the motion and drawing methods. Desktop window, menu and audio hooks
 // have no equivalent in the Android player. Touch events enter via events.inc.
 const methods = [
@@ -42,7 +60,7 @@ const methods = [
   get(12,12), get(14,14), get(17,17), get(22,37), get(145,206), get(320,355),
   fs.readFileSync('native/state.inc','utf8'), 'impl Pet {',
   get(498,646), get(736,747),             // transitions, pose frames, parameters
-  get(881,959), get(999,1059),           // head transform, breathing, press
+  get(881,959), get(999,1059), beat,           // head transform, breathing, press
   get(1300,1389), get(1390,1498)
     .replace(/let other = self.bubble.*;/,'let other = now < self.bubble_until && self.last_source != "patLines";')
     .replace('self.say("patLines", now, audio);','self.say("patLines", now);'), '}', get(1538,1564), get(1510,1523), get(2034,2046).replace('&egui::Context','&Textures'),        // lift, swing, petting
@@ -50,7 +68,7 @@ const methods = [
   fs.readFileSync('native/events.inc','utf8')
     .replaceAll('CANCEL_PRESS',get(1749,1759))
     .replace('DRAG_SPEED',get(1775,1778)),
-  get(1817,1824), get(1835,1871), get(1872,1879).replace('!lines::pool(&self.ch, "idleLines").is_empty()', 'self.has_idle')
+  get(1817,1871), get(1872,1879).replace('!lines::pool(&self.ch, "idleLines").is_empty()', 'self.has_idle')
     .replace('self.bubble.is_none()', 'now >= self.bubble_until'),
   'self.say("idleLines", now);', get(1885,1889),
   get(1904,1917).replace('spawn_particle(&ctx','spawn_particle(tx'), get(1918,1923), get(1944,1949),

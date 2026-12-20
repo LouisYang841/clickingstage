@@ -1,6 +1,9 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.whalelab" android:versionCode="19" android:versionName="0.11.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.whalelab" android:versionCode="20" android:versionName="0.12.0">
 <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+<uses-feature android:name="android.hardware.microphone" android:required="false"/>
 <application android:name=".Reports" android:icon="@drawable/mark" android:hardwareAccelerated="true" android:allowBackup="false" android:extractNativeLibs="true" android:label="clickingStage" android:theme="@style/StageTheme">
 <activity android:name=".Lab" android:launchMode="singleTask" android:configChanges="locale|layoutDirection|screenSize|smallestScreenSize|screenLayout|orientation" android:exported="true">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

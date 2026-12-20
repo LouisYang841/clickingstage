@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <jni.h>
+#include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
 extern int load_pet(void*, const char*, int);
@@ -89,4 +90,24 @@ JNIEXPORT jbyteArray JNICALL Java_local_whalelab_Motion_takeDetail(JNIEnv* e, jc
     jbyteArray bytes = (*e)->NewByteArray(e, (jsize)n);
     if (bytes) (*e)->SetByteArrayRegion(e, bytes, 0, (jsize)n, (jbyte*)message);
     return bytes;
+}
+
+extern int analyze_music(const unsigned char*, size_t, unsigned, uint64_t, int, int, float*);
+extern void scene_beat(float, float, float);
+JNIEXPORT jint JNICALL Java_local_whalelab_Motion_analyze(JNIEnv* e, jclass c, jbyteArray wave,
+    jint rate, jlong tick, jint sense, jint offset, jfloatArray result) {
+    int n = (*e)->GetArrayLength(e, wave);
+    if (n < 128 || n > 4096 || (n & (n - 1)) || rate < 8000 || rate > 384000 ||
+        (*e)->GetArrayLength(e, result) < 2) return -2;
+    unsigned char samples[4096];
+    (*e)->GetByteArrayRegion(e, wave, 0, n, (jbyte*)samples);
+    if ((*e)->ExceptionCheck(e)) return -2;
+    float beat[2] = {0};
+    int bpm = analyze_music(samples, n, rate, tick, sense, offset, beat);
+    (*e)->SetFloatArrayRegion(e, result, 0, 2, beat);
+    return bpm;
+}
+JNIEXPORT void JNICALL Java_local_whalelab_Motion_beat(JNIEnv* e, jclass c, jfloat strength,
+    jfloat interval, jfloat amplitude) {
+    scene_beat(strength, interval, amplitude);
 }

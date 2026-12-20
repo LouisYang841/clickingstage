@@ -22,6 +22,7 @@ mod app{pub fn reduce_motion()->bool{false}pub fn lite()->bool{false}}
 #[path="../generated/defaults.rs"] mod defaults;
 mod library;
 mod diagnostics;
+mod music;
 use clickling_core::{store::Store,bundle,js::Obj};
 use std::{sync::{Mutex,Arc},cell::RefCell,ffi::{c_void,c_char,CStr},path::Path,collections::HashMap,time::Instant};
 use glow::HasContext;
@@ -86,4 +87,14 @@ pub unsafe extern "C" fn remove_pet(path: *const c_char, id: *const u8, len: usi
         Ok(()) => 1,
         Err(code) => code,
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_beat(strength: f32, interval: f32, amplitude: f32) {
+    SCENE.with(|slot| {
+        if let Some(sc) = slot.borrow_mut().as_mut() {
+            let now = sc.t.elapsed().as_secs_f64();
+            sc.pet.beat(amplitude, strength, interval, now, now * 1000.0);
+        }
+    });
 }

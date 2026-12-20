@@ -1,6 +1,6 @@
     fn stack_origin(&self)->(f32,f32){((self.geo.w-self.geo.size)/2.,self.bz())}
     pub fn init(ch:Obj,decoded:&std::collections::HashMap<String,crate::img::Decoded>,tx:&Textures,ppp:f32)->Self{
-        let mut p=Self{ch,ppp,pose_cur:["head1","body"],..Default::default()};
+        let mut p=Self{ch,ppp,nod_sign:1.0,last_beat:-9.0,pose_cur:["head1","body"],..Default::default()};
         p.cfg.size=p.geo.size;
         p.has_idle = !lines::pool(&p.ch,"idleLines").is_empty();
         p.pet_imgs = ["petImg1","petImg2","petImg3"].map(|slot| decoded.get(slot).map(|d| {
@@ -24,7 +24,7 @@
         let ms=now*1000.;let cur=[x/self.ppp,y/self.ppp];
 
         match code {
-          1=>{self.press(now,ms);self.prev=cur;self.drag_t=now;}
+          1=>{self.react_release=None;self.press(now,ms);self.prev=cur;self.drag_t=now;}
           2=>{self.release(now);self.say("lines",now);}
           3=>{
             if !self.dragging{

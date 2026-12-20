@@ -59,6 +59,11 @@ jobs:
             "$sdkmanager" "ndk;$NDK_VERSION" > /dev/null
           fi
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Test beat detection and silence
+        run: |
+          node scripts/prepare.cjs
+          rustc --edition 2024 --test native/music.rs -o "$RUNNER_TEMP/test-music"
+          "$RUNNER_TEMP/test-music"
       - name: Restore signing key
         env:
           KEY: ${{ secrets.DEBUG_JKS_BASE64 }}
