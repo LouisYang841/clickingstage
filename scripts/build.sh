@@ -46,12 +46,16 @@ d8 --min-api 29 --lib "$ANDROID_JAR" --output "$work" "$work"/classes/local/whal
 (cd "$work" && aapt add base.apk classes.dex lib/arm64-v8a/libmotion.so)
 zipalign -f 4 "$work/base.apk" "$work/aligned.apk"
 # Development signing only. Each checkout gets its own private test key.
+# A release key supplied through build/debug.jks may use another password or alias:
+# set KS_PASS (default android) and optionally KS_ALIAS.
 key=build/debug.jks
 if [ ! -f "$key" ]; then
     keytool -genkeypair -alias androiddebugkey -keystore "$key" -storepass android \
         -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug"
 fi
 apk=build/clickingstage-arm64-debug.apk
-apksigner sign --ks "$key" --ks-pass pass:android --out "$apk" "$work/aligned.apk"
+set -- --ks "$key" --ks-pass "pass:${KS_PASS:-android}"
+if [ -n "${KS_ALIAS:-}" ]; then set -- "$@" --ks-key-alias "$KS_ALIAS"; fi
+apksigner sign "$@" --out "$apk" "$work/aligned.apk"
 apksigner verify "$apk"
 printf 'Verified %s\n' "$apk"

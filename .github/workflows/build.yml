@@ -61,6 +61,9 @@ jobs:
           printf '%s' "$KEY" | base64 -d > build/debug.jks
           test -s build/debug.jks
       - name: Build APK
+        env:
+          KS_PASS: ${{ secrets.DEBUG_JKS_PASSWORD }}
+          KS_ALIAS: ${{ secrets.DEBUG_JKS_ALIAS }}
         run: sh scripts/build.sh
       - name: Name and inspect the APK
         run: |
