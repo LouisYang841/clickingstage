@@ -2,16 +2,14 @@
 // Streaming inference for Mojtaba Heydari's BeatNet model 1. See models/README.md.
 use super::{fft, tempo::Tempo};
 
-const MODEL: &[u8; 804650] = include_bytes!("../models/beatnet-1.f16");
-
-fn unpack(bits: u16) -> f32 {
-    let sign = ((bits as u32) & 0x8000) << 16;
-    let x = (bits & 0x7fff) as u32;
-    if x < 1024 {
-        return f32::from_bits(sign | (127 << 23)) * x as f32 / 16777216.;
-    }
-    f32::from_bits(sign | ((x + (112 << 10)) << 13))
-}
+// Android ARM64 uses IEEE 754 little-endian f32. The array sizes enforce
+// the storage length at compile time. No per-session weight copy is needed.
+#[cfg(not(target_endian = "little"))]
+compile_error!("BeatNet checkpoint requires a little-endian target");
+static WEIGHTS: [f32; 402325] = unsafe {
+    // Every bit pattern is valid for f32 and transmute is by value.
+    std::mem::transmute(*include_bytes!("../models/beatnet-1.f32"))
+};
 
 fn dot(a: &[f32], b: &[f32]) -> f32 {
     // Independent accumulators allow vectorization without fast-math.
@@ -25,20 +23,17 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 }
 
 struct Network {
-    weights: Vec<f32>,
     hidden: [[f32; 150]; 2],
     cell: [[f32; 150]; 2],
 }
 
 impl Network {
     fn new() -> Self {
-        let weights = MODEL.chunks_exact(2)
-            .map(|v| unpack(u16::from_le_bytes([v[0], v[1]]))).collect();
-        Self { weights, hidden: [[0.; 150]; 2], cell: [[0.; 150]; 2] }
+        Self { hidden: [[0.; 150]; 2], cell: [[0.; 150]; 2] }
     }
 
     fn predict(&mut self, features: &[f32; 272]) -> [f32; 3] {
-        let w = &self.weights;
+        let w = &WEIGHTS;
         let mut pooled = [0f32; 262];
         for channel in 0..2 {
             let kernel = &w[channel*10..channel*10+10];
@@ -185,7 +180,7 @@ mod tests {
             prob = net.predict(&input);
         }
         for (a,b) in prob.into_iter().zip([0.17971272, 0.43433989, 0.38594739]) {
-            assert!((a-b).abs() < 0.0001, "{a} vs {b}");
+            assert!((a-b).abs() < 0.00001, "{a} vs {b}");
         }
     }
     #[test]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Optional regeneration only (Node 24+, curl and unzip). Never unpickle a model.
+// Optional regeneration only (Node 18+, curl and unzip). Never unpickle a model.
 const fs = require('node:fs');
 const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
@@ -17,6 +17,4 @@ const raw = Buffer.concat([20,2,39300,150,362400,450,3].map((n,i) => {
   if (data.length !== n*4) throw Error('Unexpected tensor storage size');
   return data;
 }));
-const out = new DataView(new ArrayBuffer(raw.length/2));
-for (let i=0;i<raw.length;i+=4) out.setFloat16(i/2,raw.readFloatLE(i),true);
-fs.writeFileSync('models/beatnet-1.f16',new Uint8Array(out.buffer));
+fs.writeFileSync('models/beatnet-1.f32', raw);

@@ -7,6 +7,6 @@ The license text is in LICENSE.txt.
 
 The app runs the converted model on the CPU for playback audio only. The original Android detector can take over when the neural tracker loses lock or returns half speed on a fast track and the original detector has a strong match. The UI percentage describes the beat grid fit. It does not measure neural classification accuracy.
 
-The Android port stores the seven tensor storages in archive order as little-endian FP16 without PyTorch metadata. No retraining. Run `node scripts/beatnet.cjs` with Node 24+, curl and unzip to regenerate. Regular builds use the checked-in file.
+The Android port stores the seven tensor storages in archive order as little-endian FP32 without PyTorch metadata. No rounding or retraining. Run `node scripts/beatnet.cjs` with Node 18+, curl and unzip to regenerate. Regular builds use the checked-in file.
 
-SHA-256 of beatnet-1.f16 is `2cd8ac0f293eab0cc96969a13777eeba5d8b1b9157aae1c156ca200c76f2d529`.
+SHA-256 of beatnet-1.f32 is `57c372ef9fcc462445029ff0258a0d514c86dfaa85bb17ed4cdc111cfd5e2665`.
