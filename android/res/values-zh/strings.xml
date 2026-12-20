@@ -114,8 +114,8 @@
     <string name="music_flat">播放中，但未收到波形。可尝试关闭空间音频或切换输出设备。点波形可测试播放器会话。</string>
     <string name="music_session">音频会话 ID</string>
     <string name="music_source_hint">0 为全局输出。其他 ID 会直接连接播放器，连接期间可能持续影响音效。若声音异常，请关闭律动。仅本次生效。\n\n紫色波形表示信号，粉色圆点表示节拍。</string>
-    <string name="music_listening">跟随重音中 · 正在识别速度…</string>
-    <string name="music_bpm">正在跟随音乐 · %1$d BPM</string>
+    <string name="music_listening">跟随重音 · 节拍匹配 %1$d%%</string>
+    <string name="music_bpm">已锁定 %1$d BPM · 节拍匹配 %2$d%%</string>
     <string name="sensitivity">灵敏度</string>
     <string name="amplitude">动作幅度</string>
     <string name="beat_offset">节拍偏移</string>

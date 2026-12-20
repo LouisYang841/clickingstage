@@ -102,9 +102,9 @@ JNIEXPORT jint JNICALL Java_local_whalelab_Motion_analyze(JNIEnv* e, jclass c, j
     unsigned char samples[4096];
     (*e)->GetByteArrayRegion(e, wave, 0, n, (jbyte*)samples);
     if ((*e)->ExceptionCheck(e)) return -2;
-    float beat[2] = {0};
+    float beat[3] = {0};
     int bpm = analyze_music(samples, n, rate, tick, sense, offset, beat);
-    (*e)->SetFloatArrayRegion(e, result, 0, 2, beat);
+    (*e)->SetFloatArrayRegion(e, result, 0, (*e)->GetArrayLength(e, result) >= 3 ? 3 : 2, beat);
     return bpm;
 }
 JNIEXPORT void JNICALL Java_local_whalelab_Motion_beat(JNIEnv* e, jclass c, jfloat strength,

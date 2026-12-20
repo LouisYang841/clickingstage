@@ -2,8 +2,10 @@
 use std::cell::RefCell;
 include!("../generated/react.rs");
 
-// Each Visualizer read is an independent, unsigned mono window. Keep one
-// analyzer per capture thread and timestamp its onsets on Clickling's 16 ms grid.
+#[path = "tempo.rs"]
+mod tempo;
+
+// Both Android inputs supply unsigned mono windows on a 16 ms grid.
 const HOP: f64 = 0.016;
 struct Analyzer {
     rate: u32,
@@ -14,7 +16,8 @@ struct Analyzer {
     level: f32,
     last_sound: f64,
     last_frame: Option<u64>,
-    tracker: Tracker,
+    tracker: tempo::Tempo,
+    rises: VecDeque<f32>,
 }
 
 impl Analyzer {
@@ -24,26 +27,33 @@ impl Analyzer {
         }).collect();
         Self {
             rate, window, real: vec![0.; n], imag: vec![0.; n], previous: vec![0.; n/2],
-            level: 0., last_sound: -10., last_frame: None, tracker: Tracker::new(HOP),
+            level: 0., last_sound: -10., last_frame: None, tracker: tempo::Tempo::default(),
+            rises: VecDeque::with_capacity(64),
         }
     }
 
-    // Short Visualizer snapshots can lose phase coherence. Until Clickling
-    // locks a tempo, react to strong attacks in its existing six-band flux.
-    fn attack(&self, sense: u8) -> bool {
-        let mut frames = self.tracker.history.iter().rev();
-        let energy = |v: &Frame| {
-            v[0].powi(2) + v[1].powi(2) + 0.6 * v[2].powi(2)
-                + 0.35 * (v[3].powi(2) + v[4].powi(2) + v[5].powi(2))
-        };
-        let Some(current) = frames.next().map(energy) else { return false };
-        let n = frames.len().min(48);
-        if n < 15 || current < 0.08 { return false; }
-        let (sum, squares) = frames.take(n).map(energy)
-            .fold((0., 0.), |(sum, sq), x| (sum + x, sq + x*x));
-        let mean = sum / n as f32;
-        let deviation = (squares / n as f32 - mean * mean).max(0.).sqrt();
-        current > mean + (2.8 - 0.22 * sense as f32) * deviation.max(0.02)
+    // Bass transients count most. Subtract a broadband noise floor so that
+    // loud high hats and changing background levels do not dominate the grid.
+    fn attack(&mut self, rms: f32, sense: u8) -> Option<(f64, f32)> {
+        let b = self.bands().map(f32::sqrt);
+        let bass = (b[0] + 0.75 * b[1] - 0.09 * rms).max(0.);
+        let mid = 0.23 * b[2] + 0.12 * b[3];
+        let high = 0.05 * (b[4] + b[5]);
+        let rise = (bass + mid + high) / self.level;
+        let n = self.rises.len().max(1) as f32;
+        let mean = self.rises.iter().sum::<f32>() / n;
+        let variance = self.rises.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / n;
+        let threshold = mean + (3.25 - 0.18 * sense as f32) * variance.sqrt().max(0.007);
+        if self.rises.len() == 64 { self.rises.pop_front(); }
+        self.rises.push_back(rise);
+        if self.rises.len() < 2 { return None; }
+        if rms < 0.004 || rise < threshold.max(0.03) { return None; }
+        let contrast = (rise / threshold.max(0.03)).min(4.);
+        let weight = (rise * 2. + 0.14 * contrast).clamp(0.15, 1.);
+        let loudness = (rms / 0.24).min(1.).sqrt();
+        let strength = (0.20 + 0.85 * weight) * (0.35 + 0.85 * loudness)
+            * (0.80 + 0.035 * sense as f32);
+        Some((weight as f64, strength.clamp(0.12, 1.4)))
     }
 
     fn push(&mut self, wave: &[u8], tick: u64, sense: u8, offset: i32, beat: &mut [f32; 2]) -> i32 {
@@ -52,10 +62,6 @@ impl Analyzer {
         if let Some(last) = self.last_frame {
             if tick <= last || tick - last > 12 {
                 *self = Self::new(wave.len(), self.rate);
-            } else {
-                for missing in last+1..tick {
-                    self.tracker.push(missing as f64 * HOP, [0.; BANDS], sense);
-                }
             }
         }
         self.last_frame = Some(tick);
@@ -71,33 +77,18 @@ impl Analyzer {
         let quiet = rms < 0.004;
         if !quiet {
             self.last_sound = t;
-        } else if t - self.last_sound > 0.9 {
-            if !self.tracker.history.is_empty() {
-                self.tracker = Tracker::new(HOP);
+        } else if t - self.last_sound > 0.55 {
+            if t - self.last_sound > 1.28 && !self.rises.is_empty() {
+                self.tracker = tempo::Tempo::default();
                 self.previous.fill(0.);
+                self.rises.clear();
                 self.level = 0.;
             }
             return 0;
         }
         self.level = rms.max(self.level * 0.985).max(0.004);
-        let flux = self.bands().map(|energy| {
-            let rise = energy.sqrt();
-            if quiet || rise < self.level * 0.001 { 0. } else { (rise / self.level).sqrt() }
-        });
-        self.tracker.push(t, flux, sense);
-        let lead = 0.02 + n as f64 / (2. * self.rate as f64) + offset as f64 / 1000.;
-        if let Some(Signal::Beat { strength, interval }) =
-            self.tracker.due(t, lead, 0.6 + 0.08 * sense as f32)
-        {
-            *beat = [strength, interval];
-        } else if !quiet && self.tracker.period == 0.
-            && t - self.tracker.last_sent >= 0.32 && self.attack(sense) {
-            let gap = t - self.tracker.last_sent;
-            self.tracker.last_sent = t;
-            let interval = if gap > 0.86 { 0.5 } else { gap as f32 };
-            *beat = [0.55 + 0.055 * sense as f32, interval];
-        }
-        if self.tracker.period > 0. { (60. / self.tracker.period).round() as i32 } else { -1 }
+        let onset = self.attack(rms, sense);
+        self.tracker.push(t, onset, offset, beat)
     }
 }
 
@@ -116,7 +107,9 @@ pub unsafe extern "C" fn analyze_music(wave: *const u8, n: usize, rate: u32, tic
         if a.rate != rate || a.real.len() != n {
             *a = Analyzer::new(n, rate);
         }
-        a.push(samples, tick, ((sense.clamp(0, 100) + 5) / 10) as u8, offset, beat)
+        let status = a.push(samples, tick, ((sense.clamp(0, 100) + 5) / 10) as u8, offset, beat);
+        unsafe { *result.add(2) = a.tracker.confidence(); }
+        status
     })
 }
 

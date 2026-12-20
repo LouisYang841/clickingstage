@@ -34,11 +34,10 @@ out('gfx',read('gfx').split('/// Shared slot')[0].replace('let ver = egui_glow::
 out('rigview',read('rigview').replace('use egui::Pos2;','use crate::Pos2;'));
 out('dolls',read('dolls').replace('egui::Color32','crate::Color32'));
 
-// Visualizer gives snapshots, not a contiguous desktop stream. Keep Clickling's
-// FFT, six-band onset calculation and pulse tracker, with Android timing and input.
+// Use Clickling’s FFT and six-band spectral flux with the Android tempo tracker.
 const react = read('react').split('\n');
 const audio = (a,b) => react.slice(a-1,b).join('\n');
-out('react', [audio(1,1), audio(5,5), audio(11,15), audio(385,648),
+out('react', [audio(1,1), audio(5,5), audio(385,421), audio(425,425), audio(430,430),
   'impl Analyzer { fn bands(&mut self) -> Frame { let n = self.real.len();',
   audio(715,728), 'bands } }'].join('\n'));
 

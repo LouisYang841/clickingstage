@@ -40,7 +40,7 @@ final class Music {
     private boolean noSignal;
     private final MusicSessions sessions;
     private int source;
-    private int bpm;
+    private int bpm, confidence;
 
     Music(Home home) {
         this.home = home;
@@ -151,8 +151,8 @@ final class Music {
             : playback && !active ? host.tr(R.string.playback_starting)
             : !active ? host.tr(R.string.music_paused)
             : noSignal ? host.tr(playback ? R.string.playback_flat : R.string.music_flat)
-            : bpm > 0 ? host.tr(R.string.music_bpm, bpm)
-            : host.tr(bpm == 0 ? R.string.music_wait : R.string.music_listening));
+            : bpm > 0 ? host.tr(R.string.music_bpm, bpm, confidence)
+            : bpm == 0 ? host.tr(R.string.music_wait) : host.tr(R.string.music_listening, confidence));
     }
 
     private void select(int id) {
@@ -196,7 +196,7 @@ final class Music {
 
     void ready(PlaybackService.Request token, MediaProjection projection) {
         if (token != request) return;
-        bpm = 0;
+        bpm = confidence = 0;
         capture = new Capture(0, projection);
         capture.start();
         showStatus();
@@ -250,7 +250,7 @@ final class Music {
         if (!toggle.isChecked()) source = 0;
         if (toggle.isChecked() && (visible || host.floating != null)) {
             if (capture == null) {
-                bpm = 0;
+                bpm = confidence = 0;
                 capture = new Capture(source, null);
                 capture.start();
             }
@@ -288,12 +288,12 @@ final class Music {
         private final Runnable sample = this::poll;
         private Handler handler;
         private byte[] samples;
-        private final float[] beat = new float[2];
+        private final float[] beat = new float[3];
         private long lastTick = -1, lastColumn = -1, flatSince = -1, nextCheck;
         private boolean missing, marked;
         private int peak;
         private final android.media.AudioManager audio = host.getSystemService(android.media.AudioManager.class);
-        private int rate, lastStatus = Integer.MIN_VALUE;
+        private int rate, lastConfidence, lastStatus = Integer.MIN_VALUE;
 
         private final int session;
         private final MediaProjection projection;
@@ -408,11 +408,14 @@ final class Music {
                 boolean wasMissing = missing;
                 meter(tick, strength > 0);
                 boolean flat = missing;
-                if (lastStatus != detected || strength > 0 || wasMissing != flat) {
+                int score = Math.round(100 * beat[2]);
+                if (lastStatus != detected || score != lastConfidence || strength > 0 || wasMissing != flat) {
                     lastStatus = detected;
+                    lastConfidence = score;
                     main.post(() -> {
                         if (capture != this) return;
-                        if (bpm != detected || noSignal != flat) {
+                        if (bpm != detected || noSignal != flat || confidence != score) {
+                            confidence = score;
                             noSignal = flat;
                             bpm = detected;
                             showStatus();
