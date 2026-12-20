@@ -9,13 +9,11 @@ import android.os.Build;
 // while sync is on, including the trip to the player to start playback.
 final class MusicSessions extends BroadcastReceiver {
     private final Lab host;
-    private final Runnable changed;
     private boolean registered;
     int candidate;
 
-    MusicSessions(Lab host, Runnable changed) {
+    MusicSessions(Lab host) {
         this.host = host;
-        this.changed = changed;
     }
 
     void listen(boolean enabled) {
@@ -44,7 +42,6 @@ final class MusicSessions extends BroadcastReceiver {
         } else if (AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION.equals(intent.getAction())
                 && id == candidate) {
             candidate = 0;
-        } else return;
-        changed.run();
+        }
     }
 }

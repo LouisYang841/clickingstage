@@ -32,14 +32,14 @@ final class Music {
     private final Waveform wave;
     private boolean noSignal;
     private final MusicSessions sessions;
-    private int source, tried;
+    private int source;
     private int bpm;
 
     Music(Home home) {
         this.home = home;
         host = home.a;
         prefs = host.getPreferences(0);
-        sessions = new MusicSessions(host, this::sessionChanged);
+        sessions = new MusicSessions(host);
         panel = home.box(true);
         panel.setBackground(home.bg(android.graphics.Color.WHITE, 22));
         panel.setPadding(home.dp(20), home.dp(8), home.dp(20), home.dp(15));
@@ -111,22 +111,10 @@ final class Music {
             : host.tr(bpm == 0 ? R.string.music_wait : R.string.music_listening));
     }
 
-    private void sessionChanged() {
-        tried = 0;
-        if (source != 0 && sessions.candidate == 0) select(0);
-        else if (noSignal) tryPlayer();
-    }
-
-    private void tryPlayer() {
-        if (source == 0 && sessions.candidate > 0 && sessions.candidate != tried)
-            select(sessions.candidate);
-    }
-
     private void select(int id) {
         if (id == source) return;
         stop();
         source = id;
-        if (id != 0) tried = id;
         sync();
     }
 
@@ -134,7 +122,7 @@ final class Music {
         EditText input = new EditText(host);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setHint("0");
-        input.setText(String.valueOf(source));
+        input.setText(String.valueOf(source == 0 ? sessions.candidate : source));
         input.selectAll();
         new android.app.AlertDialog.Builder(host)
             .setTitle(host.tr(R.string.music_session))
@@ -172,7 +160,7 @@ final class Music {
             return;
         }
         sessions.listen(toggle.isChecked());
-        if (!toggle.isChecked()) source = tried = 0;
+        if (!toggle.isChecked()) source = 0;
         if (toggle.isChecked() && (visible || host.floating != null)) {
             if (capture == null) {
                 bpm = 0;
@@ -180,6 +168,8 @@ final class Music {
                 capture.start();
             }
         } else {
+            // Never reattach to a player automatically on resume.
+            source = 0;
             stop();
         }
         refresh();
@@ -224,11 +214,6 @@ final class Music {
             } catch (RuntimeException | LinkageError error) {
                 main.post(() -> {
                     if (capture != this) return;
-                    if (session != 0) {
-                        select(0);
-                        Toast.makeText(host, host.tr(R.string.music_fallback), Toast.LENGTH_SHORT).show();
-                        return;
-                    }
                     toggle.setChecked(false);
                     Reports.error(host, host.tr(R.string.music_error), error);
                 });
@@ -317,11 +302,7 @@ final class Music {
                             bpm = detected;
                             showStatus();
                         }
-                        if (flat) {
-                            if (session != 0) select(0);
-                            else tryPlayer();
-                            return;
-                        }
+                        if (flat) return;
                         float amplitude = sliders[1].getProgress() / 100f;
                         if (strength <= 0 || amplitude == 0) return;
                         if (visible && host.preview != null)
