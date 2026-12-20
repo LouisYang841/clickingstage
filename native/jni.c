@@ -93,7 +93,7 @@ JNIEXPORT jbyteArray JNICALL Java_local_whalelab_Motion_takeDetail(JNIEnv* e, jc
 }
 
 extern int analyze_music(const unsigned char*, size_t, unsigned, uint64_t, int, int, float*);
-extern void scene_beat(float, float, float);
+extern void scene_beat(float, float, float, int, float, float);
 JNIEXPORT jint JNICALL Java_local_whalelab_Motion_analyze(JNIEnv* e, jclass c, jbyteArray wave,
     jint rate, jlong tick, jint sense, jint offset, jfloatArray result) {
     int n = (*e)->GetArrayLength(e, wave);
@@ -108,8 +108,8 @@ JNIEXPORT jint JNICALL Java_local_whalelab_Motion_analyze(JNIEnv* e, jclass c, j
     return bpm;
 }
 JNIEXPORT void JNICALL Java_local_whalelab_Motion_beat(JNIEnv* e, jclass c, jfloat strength,
-    jfloat interval, jfloat amplitude) {
-    scene_beat(strength, interval, amplitude);
+    jfloat interval, jfloat amplitude, jint bpm, jfloat rms, jfloat downbeat) {
+    scene_beat(strength, interval, amplitude, bpm, rms, downbeat);
 }
 
 extern int analyze_neural(const int16_t*, int, int, float*);

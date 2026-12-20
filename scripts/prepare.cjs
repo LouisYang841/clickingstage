@@ -20,6 +20,8 @@ const out = (f, s) => {
   lines.splice(lines[0] && lines[0].startsWith('// SPDX-') ? 1 : 0, 0, note);
   fs.writeFileSync('generated/' + f + '.rs', lines.join('\n'));
 };
+// Use the same upstream keyframe sampler in standalone motion tests.
+out('anim', read('anim').split('pub fn rand_pm')[0].trimEnd());
 const pet = read('pet').split('\n');
 const get = (a,b) => pet.slice(a-1,b).join('\n') + '\n';
 
@@ -59,7 +61,9 @@ const methods = [
   get(12,12), get(14,14), get(17,17), get(22,37), get(145,206), get(320,355),
   fs.readFileSync('native/state.inc','utf8'), 'impl Pet {',
   get(498,646), get(736,747),             // transitions, pose frames, parameters
-  get(881,959), get(999,1059), beat,           // head transform, breathing, press
+  get(881,959).replace(
+    'let [ny, nr] = self.nod.as_ref().and_then(|t| t.sample(now)).unwrap_or([0.0, 0.0]);',
+    'let [ny, nr] = self.drive.pose;'), get(999,1059), beat,           // head transform, breathing, press
   get(1300,1389), get(1390,1498)
     .replace(/let other = self.bubble.*;/,'let other = now < self.bubble_until && self.last_source != "patLines";')
     .replace('self.say("patLines", now, audio);','self.say("patLines", now);'), '}', get(1538,1564), get(1510,1523), get(2034,2046).replace('&egui::Context','&Textures'),        // lift, swing, petting

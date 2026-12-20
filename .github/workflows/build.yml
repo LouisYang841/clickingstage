@@ -68,6 +68,10 @@ jobs:
           node scripts/prepare.cjs
           rustc --edition 2024 --test native/music.rs -o "$RUNNER_TEMP/test-music"
           "$RUNNER_TEMP/test-music"
+      - name: Test continuous music motion
+        run: |
+          rustc --edition 2024 --test tests/groove.rs -o "$RUNNER_TEMP/test-groove"
+          "$RUNNER_TEMP/test-groove" --nocapture
       - name: Restore signing key
         env:
           KEY: ${{ secrets.DEBUG_JKS_BASE64 }}

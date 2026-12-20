@@ -35,6 +35,7 @@ final class Music {
     private final TextView[] names = new TextView[3];
     private final SeekBar[] sliders = new SeekBar[3];
     private volatile int sensitivity, offset;
+    private volatile float amplitude;
     private volatile Capture capture;
     private volatile boolean visible;
     private final Waveform wave;
@@ -117,6 +118,7 @@ final class Music {
             public void onProgressChanged(SeekBar s, int n, boolean user) {
                 value.setText(i == 2 ? (n > 0 ? "+" : "") + n + " ms" : n + "%");
                 if (i == 0) sensitivity = n;
+                if (i == 1) amplitude = n / 100f;
                 if (i == 2) offset = n;
                 if (user) prefs.edit().putInt(keys[i], n).apply();
             }
@@ -294,8 +296,10 @@ final class Music {
         capture = null;
         wave.clear();
         noSignal = false;
-        if (old != null)
+        if (old != null) {
             old.quit();
+            Motion.beat(0, 0, 0, 0, 0, 0);
+        }
         if (request != null) {
             request.cancel();
             request = null;
@@ -373,13 +377,18 @@ final class Music {
             handler.post(sample);
         }
 
-        private void meter(long tick, boolean pulse) {
+        private float meter(long tick, boolean pulse) {
+            int sum = 0, squares = 0;
             int low = 255, high = 0;
             for (byte b : samples) {
                 int value = b & 255;
+                sum += value;
+                squares += value * value;
                 low = Math.min(low, value);
                 high = Math.max(high, value);
             }
+            float mean = (float)sum / samples.length;
+            float rms = (float)Math.sqrt(Math.max(0, (float)squares / samples.length - mean*mean)) / 128f;
             int range = high - low;
             if (range > 0) {
                 flatSince = -1;
@@ -393,11 +402,11 @@ final class Music {
             if (!visible) {
                 peak = 0;
                 marked = false;
-                return;
+                return rms;
             }
             peak = Math.max(peak, range);
             marked |= pulse;
-            if (tick / 2 == lastColumn) return;
+            if (tick / 2 == lastColumn) return rms;
             lastColumn = tick / 2;
             int level = peak;
             boolean dot = marked;
@@ -406,6 +415,7 @@ final class Music {
             main.post(() -> {
                 if (capture == this && visible) wave.append(level, dot);
             });
+            return rms;
         }
 
         private void poll() {
@@ -441,10 +451,12 @@ final class Music {
                     throw new IllegalStateException("Unsupported audio format: " + rate + " Hz, " + samples.length);
                 float strength = beat[0], interval = beat[1];
                 boolean wasMissing = missing;
-                meter(tick, strength > 0);
+                float rms = meter(tick, strength > 0);
+                if (capture != this) return;
+                Motion.beat(strength, interval, amplitude, detected, rms, neural ? beat[4] : 0);
                 boolean flat = missing;
                 int score = Math.round(100 * beat[2]);
-                if (lastStatus != detected || score != lastConfidence || strength > 0 || wasMissing != flat) {
+                if (lastStatus != detected || score != lastConfidence || wasMissing != flat) {
                     lastStatus = detected;
                     lastConfidence = score;
                     main.post(() -> {
@@ -455,13 +467,6 @@ final class Music {
                             bpm = detected;
                             showStatus();
                         }
-                        if (flat) return;
-                        float amplitude = sliders[1].getProgress() / 100f;
-                        if (strength <= 0 || amplitude == 0) return;
-                        if (visible && host.preview != null)
-                            host.preview.beat(strength, interval, amplitude);
-                        if (host.floating != null)
-                            host.floating.beat(strength, interval, amplitude);
                     });
                 }
             }
