@@ -27,7 +27,8 @@ final class Music {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final SharedPreferences prefs;
     private final LinearLayout panel, controls;
-    private final Switch toggle;
+    private final Switch toggle, neuralSwitch;
+    private volatile boolean useNeural;
     private final TextView status;
     private final int[] labels = {R.string.sensitivity, R.string.amplitude, R.string.beat_offset};
     private final String[] keys = {"musicSense", "musicAmplitude", "musicOffset"};
@@ -65,6 +66,17 @@ final class Music {
         home.flex(modes, visualizerButton, 6);
         pcmButton.setOnClickListener(v -> mode(true));
         visualizerButton.setOnClickListener(v -> mode(false));
+        neuralSwitch = new Switch(host);
+        neuralSwitch.setTextSize(14);
+        neuralSwitch.setTextColor(Home.INK);
+        useNeural = prefs.getBoolean("musicBeatNet", true);
+        neuralSwitch.setChecked(useNeural);
+        home.add(panel, neuralSwitch, 48, 3);
+        neuralSwitch.setOnCheckedChangeListener((button, checked) -> {
+            useNeural = checked;
+            prefs.edit().putBoolean("musicBeatNet", checked).apply();
+            resetMeter();
+        });
         status = home.text("", 13, Home.MUTED, false);
         home.add(panel, status, -2, 8);
         controls = home.box(true);
@@ -115,6 +127,12 @@ final class Music {
         listener.onProgressChanged(bar, bar.getProgress(), false);
     }
 
+    private void resetMeter() {
+        wave.clear();
+        bpm = confidence = 0;
+        showStatus();
+    }
+
     private void mode(boolean pcm) {
         if (pcm == playback) return;
         toggle.setChecked(false);
@@ -130,6 +148,8 @@ final class Music {
     }
 
     void refresh() {
+        neuralSwitch.setText(host.tr(R.string.music_neural));
+        neuralSwitch.setVisibility(playback ? View.VISIBLE : View.GONE);
         pcmButton.setText(host.tr(R.string.playback_mode));
         style(pcmButton, playback);
         style(visualizerButton, !playback);
@@ -288,7 +308,8 @@ final class Music {
         private final Runnable sample = this::poll;
         private Handler handler;
         private byte[] samples;
-        private final float[] beat = new float[3];
+        private final float[] beat = new float[5];
+        private boolean neural;
         private long lastTick = -1, lastColumn = -1, flatSince = -1, nextCheck;
         private boolean missing, marked;
         private int peak;
@@ -332,7 +353,8 @@ final class Music {
                 return;
             }
             if (projection != null) {
-                input = new PlaybackInput(projection);
+                neural = useNeural;
+                input = new PlaybackInput(projection, neural);
                 samples = new byte[1024];
                 java.util.Arrays.fill(samples, (byte)128);
                 rate = PlaybackInput.RATE;
@@ -364,8 +386,8 @@ final class Music {
                 missing = false;
             } else if (flatSince < 0) {
                 flatSince = tick;
-            } else if (tick - flatSince >= 125 && tick >= nextCheck) {
-                nextCheck = tick + 63;
+            } else if (tick - flatSince >= (neural ? 100 : 125) && tick >= nextCheck) {
+                nextCheck = tick + (neural ? 50 : 63);
                 missing = audio != null && audio.isMusicActive();
             }
             if (!visible) {
@@ -388,7 +410,19 @@ final class Music {
 
         private void poll() {
             if (capture != this) return;
-            long tick = SystemClock.uptimeMillis() / 16;
+            boolean wanted = input != null && useNeural;
+            if (wanted != neural && input != null && input.betweenFrames()) {
+                neural = wanted;
+                input.resize(neural);
+                Motion.resetAnalyzer();
+                java.util.Arrays.fill(samples, (byte)128);
+                lastTick = lastColumn = flatSince = -1;
+                nextCheck = 0;
+                lastStatus = Integer.MIN_VALUE;
+                missing = marked = false;
+                peak = 0;
+            }
+            long tick = SystemClock.uptimeMillis() / (neural ? 20 : 16);
             if (input != null) {
                 if (!input.read(samples)) {
                     handler.postDelayed(sample, 4);
@@ -401,7 +435,8 @@ final class Music {
             }
             if (tick != lastTick) {
                 lastTick = tick;
-                int detected = Motion.analyze(samples, rate, tick, sensitivity, offset, beat);
+                int detected = neural ? Motion.neural(input.hop, sensitivity, offset, beat)
+                    : Motion.analyze(samples, rate, tick, sensitivity, offset, beat);
                 if (detected < -1)
                     throw new IllegalStateException("Unsupported audio format: " + rate + " Hz, " + samples.length);
                 float strength = beat[0], interval = beat[1];

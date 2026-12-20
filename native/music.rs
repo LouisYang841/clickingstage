@@ -4,6 +4,8 @@ include!("../generated/react.rs");
 
 #[path = "tempo.rs"]
 mod tempo;
+#[path = "beatnet.rs"]
+mod beatnet;
 
 // Both Android inputs supply unsigned mono windows on a 16 ms grid.
 const HOP: f64 = 0.016;
@@ -226,4 +228,10 @@ mod tests {
             assert!(beats >= 6, "only {beats} beats at {bpm}");
         }
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn reset_analyzer() {
+    INPUT.with(|slot| *slot.borrow_mut() = None);
+    beatnet::reset();
 }

@@ -111,3 +111,21 @@ JNIEXPORT void JNICALL Java_local_whalelab_Motion_beat(JNIEnv* e, jclass c, jflo
     jfloat interval, jfloat amplitude) {
     scene_beat(strength, interval, amplitude);
 }
+
+extern int analyze_neural(const int16_t*, int, int, float*);
+JNIEXPORT jint JNICALL Java_local_whalelab_Motion_neural(JNIEnv* e, jclass c,
+    jshortArray pcm, jint sense, jint offset, jfloatArray result) {
+    if ((*e)->GetArrayLength(e, pcm) != 960 || (*e)->GetArrayLength(e, result) < 5)
+        return -2;
+    jshort samples[960];
+    jfloat values[5] = {0};
+    (*e)->GetShortArrayRegion(e, pcm, 0, 960, samples);
+    if ((*e)->ExceptionCheck(e)) return -2;
+    int status = analyze_neural(samples, sense, offset, values);
+    (*e)->SetFloatArrayRegion(e, result, 0, 5, values);
+    return status;
+}
+extern void reset_analyzer(void);
+JNIEXPORT void JNICALL Java_local_whalelab_Motion_resetAnalyzer(JNIEnv* e, jclass c) {
+    reset_analyzer();
+}

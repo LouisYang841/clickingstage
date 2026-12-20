@@ -1,0 +1,10 @@
+# BeatNet model 1
+
+[BeatNet](https://github.com/mjhydri/BeatNet/tree/81cedd4beeb7235262db80969a0c9ce9a48a0ed4) by Mojtaba Heydari, Frank Cwitkowitz and Zhiyao Duan (ISMIR 2021).
+The [original pretrained checkpoint](https://github.com/mjhydri/BeatNet/blob/81cedd4beeb7235262db80969a0c9ce9a48a0ed4/src/BeatNet/models/model_1_weights.pt)
+and the converted weights are distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The license text is in LICENSE.txt.
+
+The Android port stores the seven tensor storages in archive order as little-endian FP16 without PyTorch metadata. No retraining. Run `node scripts/beatnet.cjs` with Node 24+, curl and unzip to regenerate. Regular builds use the checked-in file.
+
+SHA-256 of beatnet-1.f16 is `2cd8ac0f293eab0cc96969a13777eeba5d8b1b9157aae1c156ca200c76f2d529`.

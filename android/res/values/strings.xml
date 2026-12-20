@@ -108,6 +108,7 @@
     <string name="prop">Prop</string>
     <string name="no_character">No character loaded</string>
     <string name="music">Music sync</string>
+    <string name="music_neural">BeatNet · Experimental</string>
     <string name="music_hint">Move to music playing on your device. Android requires audio permission. Only playback waveforms are used, never the microphone. On some devices playback may sound distorted while sync is active. Turn sync off if this happens.</string>
     <string name="music_paused">Paused until the preview or floating pet is visible</string>
     <string name="music_wait">Waiting for audio · Some players or devices may be unsupported</string>

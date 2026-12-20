@@ -7,10 +7,11 @@ import android.media.projection.MediaProjection;
 final class PlaybackInput {
     static final int RATE = 48000;
     private final AudioRecord record;
-    private final short[] hop = new short[768]; // 16 ms, matching the Rust tracker
+    short[] hop;
     private int filled;
 
-    PlaybackInput(MediaProjection projection) {
+    PlaybackInput(MediaProjection projection, boolean neural) {
+        resize(neural);
         AudioPlaybackCaptureConfiguration config =
             new AudioPlaybackCaptureConfiguration.Builder(projection)
                 .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
@@ -22,8 +23,11 @@ final class PlaybackInput {
         int min = AudioRecord.getMinBufferSize(RATE, format.getChannelMask(), format.getEncoding());
         if (min <= 0) throw new IllegalStateException("Unsupported playback capture format: " + min);
         record = new AudioRecord.Builder().setAudioPlaybackCaptureConfig(config)
-            .setAudioFormat(format).setBufferSizeInBytes(Math.max(min, 8 * hop.length * 2)).build();
+            .setAudioFormat(format).setBufferSizeInBytes(Math.max(min, 8 * 960 * 2)).build();
     }
+
+    boolean betweenFrames() { return filled == 0; }
+    void resize(boolean neural) { hop = new short[neural ? 960 : 768]; }
 
     void start() {
         record.startRecording();
