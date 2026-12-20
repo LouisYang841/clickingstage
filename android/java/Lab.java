@@ -12,6 +12,7 @@ import java.io.*;
 import org.json.*;
 public class Lab extends Activity {
     Home home;
+    Music music;
     Player floating, preview;
     Button toggle, pick, library, parts, languageButton;
     boolean restoreOverlay;
@@ -32,6 +33,7 @@ public class Lab extends Activity {
             Player old = floating;
             Reports.guard(this, tr(R.string.close_failed), () -> getWindowManager().removeView(old));
             floating = null;
+            music.sync();
             toggle.setText(tr(R.string.show_pet));
         }
     }
@@ -194,6 +196,7 @@ public class Lab extends Activity {
         try {
             getWindowManager().addView(f, w);
             floating = f;
+            music.sync();
             toggle.setText(tr(R.string.hide_pet));
         } catch (WindowManager.BadTokenException | SecurityException ex) {
             Reports.error(this, tr(R.string.permission_failed), ex);
@@ -372,9 +375,30 @@ public class Lab extends Activity {
         }
         dialog.show();
     }
+    @Override
+    protected void onStart() {
+        super.onStart();
+        music.visible(true);
+    }
+
+    @Override
+    protected void onStop() {
+        music.visible(false);
+        super.onStop();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == Music.REQUEST)
+            music.permissionResult();
+    }
+
+    @Override
     protected void onDestroy() {
         stage.removeCallbacks(resizeOverlay);
         closePet();
+        music.destroy();
         super.onDestroy();
     }
     void load(Uri uri, int choice) {
@@ -479,6 +503,10 @@ public class Lab extends Activity {
     }
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == Music.SHARE) {
+            music.shareResult(result, data);
+            return;
+        }
         if (request == 42 && result == RESULT_OK) {
             if (data == null || data.getData() == null)
                 Reports.report(this, tr(R.string.import_failed), tr(R.string.missing_uri));

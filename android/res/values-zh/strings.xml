@@ -15,7 +15,8 @@
     <string name="overlay_opacity">"悬浮窗不透明度"</string>
     <string name="opacity">"不透明度"</string>
     <string name="warning">"超过 %1$d%% 可能触发系统触摸拦截提示"</string>
-    <string name="drag_hint">"上滑提起，拖到喜欢的位置后松手"</string>
+    <string name="drag_hint">上滑抓起角色，拖动后松手可以改变角色位置</string>
+    <string name="opacity_hint">向左滑动可让悬浮桌宠更透明</string>
     <string name="show_pet">"开启悬浮桌宠"</string>
     <string name="hide_pet">"关闭悬浮桌宠"</string>
     <string name="library">"选择角色"</string>
@@ -106,4 +107,26 @@
     <string name="wings">翅膀</string>
     <string name="prop">道具</string>
     <string name="no_character">未加载角色</string>
+    <string name="music">音乐律动</string>
+    <string name="music_neural">BeatNet 神经网络 · 实验版</string>
+    <string name="music_hint">跟随设备播放的音乐律动。需录音权限，仅分析播放波形，不使用麦克风。部分设备在律动期间可能持续出现音效异常，遇到时请关闭律动。</string>
+    <string name="music_paused">已暂停，打开预览或悬浮桌宠后继续</string>
+    <string name="music_wait">等待播放音频 · 部分播放器或设备可能不支持</string>
+    <string name="music_flat">播放中，但未收到波形。可尝试关闭空间音频或切换输出设备。点波形可测试播放器会话。</string>
+    <string name="music_session">音频会话 ID</string>
+    <string name="music_source_hint">0 为全局输出。其他 ID 会直接连接播放器，连接期间可能持续影响音效。若声音异常，请关闭律动。仅本次生效。\n\n紫色波形表示信号，粉色圆点表示节拍。</string>
+    <string name="music_listening">跟随重音 · 节拍匹配 %1$d%%</string>
+    <string name="music_bpm">已锁定 %1$d BPM · 节拍匹配 %2$d%%</string>
+    <string name="sensitivity">灵敏度</string>
+    <string name="amplitude">动作幅度</string>
+    <string name="beat_offset">节拍偏移</string>
+    <string name="music_denied">音乐律动需要录音权限，可在应用权限设置中开启。</string>
+    <string name="music_error">音乐律动不可用，请检查权限或设备支持</string>
+    <string name="playback_mode">播放音频</string>
+    <string name="playback_hint">系统会请求录音和屏幕共享权限。仅实时分析允许采集的播放音频，不采集屏幕或麦克风，不保存音频。</string>
+    <string name="playback_starting">等待共享授权或启动音频采集…</string>
+    <string name="playback_flat">正在播放，但未收到音频。播放器可能限制内部音频采集，请尝试其他播放器或本地音乐。</string>
+    <string name="playback_wave">音频波形与重音标记</string>
+    <string name="playback_active">正在分析设备播放的音频</string>
+    <string name="playback_stop">停止律动</string>
 </resources>

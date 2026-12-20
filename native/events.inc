@@ -1,7 +1,17 @@
     fn stack_origin(&self)->(f32,f32){((self.geo.w-self.geo.size)/2.,self.bz())}
     pub fn init(ch:Obj,decoded:&std::collections::HashMap<String,crate::img::Decoded>,tx:&Textures,ppp:f32)->Self{
-        let mut p=Self{ch,ppp,pose_cur:["head1","body"],..Default::default()};
+        let mut p=Self{ch,ppp,nod_sign:1.0,last_beat:-9.0,pose_cur:["head1","body"],..Default::default()};
         p.cfg.size=p.geo.size;
+        // Only auto-duration nods use a repeating phase. Authored fixed-length
+        // gestures and press poses keep their original timing.
+        let motion = p.ch.get("beatMotion").cloned().unwrap_or(Value::Null);
+        let style = motion.get("style").and_then(Value::as_str).unwrap_or("nod");
+        let duration = motion.get("dur").and_then(Value::as_f64).unwrap_or(0.);
+        if duration <= 0. && style != "press" {
+            p.shape.keys = p.motion_keys(style, &motion, false, 1.);
+            p.shape.alternate = style != "custom" || motion.get("alt").and_then(Value::as_bool).unwrap_or(true);
+            p.nod_sign = 1.;
+        }
         p.has_idle = !lines::pool(&p.ch,"idleLines").is_empty();
         p.pet_imgs = ["petImg1","petImg2","petImg3"].map(|slot| decoded.get(slot).map(|d| {
             let mut im = d.first().clone();
@@ -24,7 +34,7 @@
         let ms=now*1000.;let cur=[x/self.ppp,y/self.ppp];
 
         match code {
-          1=>{self.press(now,ms);self.prev=cur;self.drag_t=now;}
+          1=>{self.react_release=None;self.press(now,ms);self.prev=cur;self.drag_t=now;}
           2=>{self.release(now);self.say("lines",now);}
           3=>{
             if !self.dragging{
@@ -51,3 +61,10 @@
     }
     pub fn tick(&mut self,now:f64,tx:&Textures)->DrawList{
        let ms=now*1000.;let mut wake=f64::INFINITY;
+       let (clock, signal) = crate::groove::current();
+       let busy = self.down || self.dragging || self.pat.active || self.release_at.is_some();
+       if self.drive.take_pulse(clock, signal) && !busy {
+           self.beat(signal.amplitude, signal.strength, signal.period as f32, now, ms);
+       }
+       let one_shot = self.nod.as_ref().and_then(|track| track.sample(now)).unwrap_or_default();
+       self.drive.advance(clock, signal, &self.shape, one_shot, busy);

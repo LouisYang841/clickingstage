@@ -22,6 +22,8 @@ mod app{pub fn reduce_motion()->bool{false}pub fn lite()->bool{false}}
 #[path="../generated/defaults.rs"] mod defaults;
 mod library;
 mod diagnostics;
+mod music;
+mod groove;
 use clickling_core::{store::Store,bundle,js::Obj};
 use std::{sync::{Mutex,Arc},cell::RefCell,ffi::{c_void,c_char,CStr},path::Path,collections::HashMap,time::Instant};
 use glow::HasContext;

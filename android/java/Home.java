@@ -14,12 +14,15 @@ final class Home {
     static final String REPO = "https://github.com/LouisYang841/clickingstage";
     final Lab a;
     private Runnable updateCredits, updateSettings;
+    private TextView dragHint;
 
     void refreshLabels() {
         a.updateLanguageButton();
+        dragHint.setText(a.tr(R.string.drag_hint));
         a.pick.setText(a.tr(R.string.import_file));
         updateCredits.run();
         updateSettings.run();
+        a.music.refresh();
     }
     Home(Lab activity) {
         a = activity;
@@ -96,6 +99,7 @@ final class Home {
     void showAbout() {
         String v = version();
         String message = "clickingStage " + v + "\n" + a.tr(R.string.about_text, AUTHOR, REPO);
+        message += "\n\nBeatNet model 1 · Mojtaba Heydari et al.\nOriginal FP32 weights · CC BY 4.0\nhttps://github.com/mjhydri/BeatNet\nhttps://creativecommons.org/licenses/by/4.0/";
         new android.app.AlertDialog.Builder(a)
             .setTitle(a.tr(R.string.about))
             .setMessage(message)
@@ -157,7 +161,7 @@ final class Home {
         hero.addView(new Backdrop(a), -1, -1);
         a.stage = new FrameLayout(a);
         FrameLayout.LayoutParams zone = new FrameLayout.LayoutParams(-1, dp(306), Gravity.CENTER);
-        zone.bottomMargin = dp(56);
+        zone.bottomMargin = dp(66);
         hero.addView(a.stage, zone);
         LinearLayout caption = box(true);
         caption.setGravity(Gravity.CENTER);
@@ -169,6 +173,9 @@ final class Home {
         a.status = text("", 13, MUTED, false);
         a.status.setGravity(Gravity.CENTER);
         caption.addView(a.status);
+        dragHint = text(a.tr(R.string.drag_hint), 13, VIOLET, true);
+        dragHint.setGravity(Gravity.CENTER);
+        add(caption, dragHint, -2, 3);
         caption.setPadding(dp(12), 0, dp(12), dp(22));
         hero.addView(caption, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         return hero;
@@ -246,7 +253,7 @@ final class Home {
             opacity.setProgressBackgroundTintList(ColorStateList.valueOf(warn ? 0xffffb5bc : 0xffe1e1f3));
             note.setTextColor(warn ? red : MUTED);
             note.setText(warn ? a.tr(R.string.warning, warningLimit)
-                              : a.tr(R.string.drag_hint));
+                              : a.tr(R.string.opacity_hint));
         };
         SeekBar.OnSeekBarChangeListener listener = new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int progress, boolean user) {
@@ -311,7 +318,7 @@ final class Home {
             body.setBaselineAligned(false);
             add(body, left, -2, 0);
             add(body, right, -2, 14);
-            add(left, hero, 386, 0);
+            add(left, hero, 406, 0);
             root.setPadding(dp(16), dp(16), dp(16), dp(24));
         }
 
@@ -339,7 +346,7 @@ final class Home {
                 else
                     side.topMargin = dp(14);
                 right.setLayoutParams(side);
-                hero.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(wide ? 374 : 386), wide ? 1 : 0));
+                hero.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(wide ? 394 : 406), wide ? 1 : 0));
             }
             root.getLayoutParams().width = Math.min(width, dp(wide ? 1000 : 530));
             super.onMeasure(widthSpec, heightSpec);
@@ -380,6 +387,8 @@ final class Home {
         a.parts.setVisibility(View.GONE);
         add(right, a.parts, 46, 10);
         add(right, settings(), -2, 14);
+        a.music = new Music(this);
+        add(right, a.music.view(), -2, 14);
         a.setContentView(scroll);
     }
 }

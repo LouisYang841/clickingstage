@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <jni.h>
+#include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
 extern int load_pet(void*, const char*, int);
@@ -89,4 +90,42 @@ JNIEXPORT jbyteArray JNICALL Java_local_whalelab_Motion_takeDetail(JNIEnv* e, jc
     jbyteArray bytes = (*e)->NewByteArray(e, (jsize)n);
     if (bytes) (*e)->SetByteArrayRegion(e, bytes, 0, (jsize)n, (jbyte*)message);
     return bytes;
+}
+
+extern int analyze_music(const unsigned char*, size_t, unsigned, uint64_t, int, int, float*);
+extern void scene_beat(float, float, float, int, float, float);
+JNIEXPORT jint JNICALL Java_local_whalelab_Motion_analyze(JNIEnv* e, jclass c, jbyteArray wave,
+    jint rate, jlong tick, jint sense, jint offset, jfloatArray result) {
+    int n = (*e)->GetArrayLength(e, wave);
+    if (n < 128 || n > 4096 || (n & (n - 1)) || rate < 8000 || rate > 384000 ||
+        (*e)->GetArrayLength(e, result) < 2) return -2;
+    unsigned char samples[4096];
+    (*e)->GetByteArrayRegion(e, wave, 0, n, (jbyte*)samples);
+    if ((*e)->ExceptionCheck(e)) return -2;
+    float beat[3] = {0};
+    int bpm = analyze_music(samples, n, rate, tick, sense, offset, beat);
+    (*e)->SetFloatArrayRegion(e, result, 0, (*e)->GetArrayLength(e, result) >= 3 ? 3 : 2, beat);
+    return bpm;
+}
+JNIEXPORT void JNICALL Java_local_whalelab_Motion_beat(JNIEnv* e, jclass c, jfloat strength,
+    jfloat interval, jfloat amplitude, jint bpm, jfloat rms, jfloat downbeat) {
+    scene_beat(strength, interval, amplitude, bpm, rms, downbeat);
+}
+
+extern int analyze_neural(const int16_t*, int, int, float*);
+JNIEXPORT jint JNICALL Java_local_whalelab_Motion_neural(JNIEnv* e, jclass c,
+    jshortArray pcm, jint sense, jint offset, jfloatArray result) {
+    if ((*e)->GetArrayLength(e, pcm) != 960 || (*e)->GetArrayLength(e, result) < 5)
+        return -2;
+    jshort samples[960];
+    jfloat values[5] = {0};
+    (*e)->GetShortArrayRegion(e, pcm, 0, 960, samples);
+    if ((*e)->ExceptionCheck(e)) return -2;
+    int status = analyze_neural(samples, sense, offset, values);
+    (*e)->SetFloatArrayRegion(e, result, 0, 5, values);
+    return status;
+}
+extern void reset_analyzer(void);
+JNIEXPORT void JNICALL Java_local_whalelab_Motion_resetAnalyzer(JNIEnv* e, jclass c) {
+    reset_analyzer();
 }

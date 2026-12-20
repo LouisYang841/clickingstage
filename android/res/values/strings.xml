@@ -15,7 +15,8 @@
     <string name="overlay_opacity">"Overlay opacity"</string>
     <string name="opacity">"Opacity"</string>
     <string name="warning">"Android may block touches above %1$d%% opacity."</string>
-    <string name="drag_hint">"Swipe up to lift, drag to move, then release."</string>
+    <string name="drag_hint">Swipe up to pick up your pet, then drag and release to move it.</string>
+    <string name="opacity_hint">Slide left to make the floating pet more transparent.</string>
     <string name="show_pet">"Show floating pet"</string>
     <string name="hide_pet">"Hide floating pet"</string>
     <string name="library">"Characters"</string>
@@ -106,4 +107,26 @@
     <string name="wings">Wings</string>
     <string name="prop">Prop</string>
     <string name="no_character">No character loaded</string>
+    <string name="music">Music sync</string>
+    <string name="music_neural">BeatNet · Experimental</string>
+    <string name="music_hint">Move to music playing on your device. Android requires audio permission. Only playback waveforms are used, never the microphone. On some devices playback may sound distorted while sync is active. Turn sync off if this happens.</string>
+    <string name="music_paused">Paused until the preview or floating pet is visible</string>
+    <string name="music_wait">Waiting for audio · Some players or devices may be unsupported</string>
+    <string name="music_flat">Playing without a waveform. Try disabling spatial audio or switching outputs. Tap the waveform to test a player session.</string>
+    <string name="music_session">Audio session ID</string>
+    <string name="music_source_hint">0 uses global output. Other IDs connect directly to a player and may distort audio throughout the session. Turn sync off if this happens. Applies to this run only.\n\nPurple bars show signal levels. Pink dots mark beats.</string>
+    <string name="music_listening">Following accents · %1$d%% match</string>
+    <string name="music_bpm">Locked at %1$d BPM · %2$d%% match</string>
+    <string name="sensitivity">Sensitivity</string>
+    <string name="amplitude">Motion amplitude</string>
+    <string name="beat_offset">Beat offset</string>
+    <string name="music_denied">Allow audio recording in app settings to use Music sync.</string>
+    <string name="music_error">Music sync unavailable. Check permissions and device support.</string>
+    <string name="playback_mode">Playback audio</string>
+    <string name="playback_hint">Android asks for recording and screen sharing access. Only permitted playback audio is analyzed live. No screen or microphone capture. No audio is saved.</string>
+    <string name="playback_starting">Waiting for approval or starting audio capture…</string>
+    <string name="playback_flat">No audio received during playback. The player may block capture. Try another player or local music.</string>
+    <string name="playback_wave">Playback waveform and beat markers</string>
+    <string name="playback_active">Analyzing playback audio</string>
+    <string name="playback_stop">Stop sync</string>
 </resources>
