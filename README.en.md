@@ -18,7 +18,10 @@ You need an ARM64 device running Android 10 or later with OpenGL ES 3.0. Sproutl
 - **Show floating pet** requires permission to display over other apps. Swipe up to lift the pet, drag, and release. Up to half the pet can move beyond any screen edge. The overlay disappears if Android stops the app. On Android versions before 15, transparent edges may intercept touches.
 - **Overlay settings** apply to all pets. Size ranges from −50% to +50%, with 0% at the original size. Opacity ranges from 10% to 100%. The control turns red above 80%, or earlier if Android has a lower threshold for blocking touches.
 
-The app stores characters and preferences privately and requests no network permission. User imports are excluded from the repository and APK. Compatibility depends on Clickling and the Android port. Multi-character packs, dynamic parts, and three head accessory slots are supported. Standalone `.cvpart` imports, sound, global desktop input, the full editor, and some desktop options are unavailable. Respect each creator’s license.
+- **Music sync** is off by default. Android requires recording permission for Visualizer to analyze the output mix. This feature never opens the microphone or saves or uploads audio. The preview and floating pet share a single detector. It pauses when neither is visible. Turning it off releases the visualizer.
+- Play music with a clear beat for a few seconds to see the estimated BPM. Adjust sensitivity, motion amplitude and beat offset. Positive offsets move earlier, negative offsets later. Fast songs may play at half tempo. Some devices, playback paths and background policies may prevent visualization.
+
+The app stores characters and preferences privately and requests no network permission. User imports are excluded from the repository and APK. Compatibility depends on Clickling and the Android port. Multi-character packs, dynamic parts, and three head accessory slots are supported. Standalone `.cvpart` imports, character sound playback, global desktop input, the full editor, and some desktop options are unavailable. Respect each creator’s license.
 
 ## Troubleshooting
 

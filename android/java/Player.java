@@ -43,6 +43,13 @@ final class Player extends FrameLayout implements TextureView.SurfaceTextureList
             postDelayed(hide, ms);
         });
     }
+    void beat(float strength, float interval, float amplitude) {
+        Handler h = worker;
+        if (h != null)
+            h.post(() -> Reports.guard(host, host.tr(R.string.music_error),
+                () -> Motion.beat(strength, interval, amplitude)));
+    }
+
     void event(int code, float x, float y) {
         Handler h = worker;
         if (h != null)

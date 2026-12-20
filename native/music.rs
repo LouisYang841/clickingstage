@@ -92,13 +92,37 @@ pub unsafe extern "C" fn analyze_music(wave: *const u8, n: usize, rate: u32, tic
         if a.rate != rate || a.real.len() != n {
             *a = Analyzer::new(n, rate);
         }
-        a.push(samples, tick, sense.clamp(0,10) as u8, offset, beat)
+        a.push(samples, tick, ((sense.clamp(0, 100) + 5) / 10) as u8, offset, beat)
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn offset_and_resume_after_a_gap() {
+        let mut early = Analyzer::new(1024, 48000);
+        let mut late = Analyzer::new(1024, 48000);
+        let mut wave = [128u8; 1024];
+        let mut pulses = [Vec::new(), Vec::new()];
+        for tick in (0..500).chain(1000..1500) {
+            for (i, x) in wave.iter_mut().enumerate() {
+                let phase = (tick as f64 * HOP + i as f64 / 48000.) % 0.5;
+                let tone = (-24. * phase).exp() * (std::f64::consts::TAU * 65. * phase).sin();
+                *x = (128. + 100. * tone).round() as u8;
+            }
+            for (idx, a) in [&mut early, &mut late].into_iter().enumerate() {
+                let mut beat = [0.; 2];
+                let status = a.push(&wave, tick, 6, [80, -80][idx], &mut beat);
+                if tick == 1000 { assert_eq!(status, -1); }
+                if tick >= 1300 && beat[0] > 0. { pulses[idx].push(tick as f64 * HOP); }
+            }
+        }
+        assert!(pulses[0].len() >= 5 && pulses[1].len() >= 5);
+        let delay = (pulses[1][0] - pulses[0][0]).rem_euclid(0.5);
+        assert!((delay - 0.16).abs() < 0.045, "observed {delay} seconds");
+    }
+
     #[test]
     fn visualizer_kicks_and_silence() {
         for (rate, bpm) in [(44100, 100.), (48000, 120.)] {

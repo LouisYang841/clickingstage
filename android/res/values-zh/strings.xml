@@ -106,4 +106,15 @@
     <string name="wings">翅膀</string>
     <string name="prop">道具</string>
     <string name="no_character">未加载角色</string>
+    <string name="music">音乐律动</string>
+    <string name="music_hint">跟随设备播放的音乐律动。需录音权限，仅分析播放波形，不使用麦克风。</string>
+    <string name="music_paused">已暂停，打开预览或悬浮桌宠后继续</string>
+    <string name="music_wait">等待播放音频 · 部分播放器或设备可能不支持</string>
+    <string name="music_listening">正在识别节拍…</string>
+    <string name="music_bpm">正在跟随音乐 · %1$d BPM</string>
+    <string name="sensitivity">灵敏度</string>
+    <string name="amplitude">动作幅度</string>
+    <string name="beat_offset">节拍偏移</string>
+    <string name="music_denied">音乐律动需要录音权限，可在应用权限设置中开启。</string>
+    <string name="music_error">音乐律动不可用，请检查权限或设备支持</string>
 </resources>

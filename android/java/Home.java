@@ -20,6 +20,7 @@ final class Home {
         a.pick.setText(a.tr(R.string.import_file));
         updateCredits.run();
         updateSettings.run();
+        a.music.refresh();
     }
     Home(Lab activity) {
         a = activity;
@@ -380,6 +381,8 @@ final class Home {
         a.parts.setVisibility(View.GONE);
         add(right, a.parts, 46, 10);
         add(right, settings(), -2, 14);
+        a.music = new Music(this);
+        add(right, a.music.view(), -2, 14);
         a.setContentView(scroll);
     }
 }

@@ -106,4 +106,15 @@
     <string name="wings">Wings</string>
     <string name="prop">Prop</string>
     <string name="no_character">No character loaded</string>
+    <string name="music">Music sync</string>
+    <string name="music_hint">Move to music playing on your device. Android requires audio permission. Only playback waveforms are used, never the microphone.</string>
+    <string name="music_paused">Paused until the preview or floating pet is visible</string>
+    <string name="music_wait">Waiting for audio · Some players or devices may be unsupported</string>
+    <string name="music_listening">Finding the beat…</string>
+    <string name="music_bpm">Following music · %1$d BPM</string>
+    <string name="sensitivity">Sensitivity</string>
+    <string name="amplitude">Motion amplitude</string>
+    <string name="beat_offset">Beat offset</string>
+    <string name="music_denied">Allow audio recording in app settings to use Music sync.</string>
+    <string name="music_error">Music sync unavailable. Check permissions and device support.</string>
 </resources>
