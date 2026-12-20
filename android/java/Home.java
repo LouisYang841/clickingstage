@@ -9,6 +9,10 @@ import android.widget.*;
 
 final class Home {
     static final int VIOLET = 0xff6253d5, INK = 0xff252541, MUTED = 0xff676982;
+    // Author and upstream credit shown in the header and the About dialog.
+    static final String AUTHOR = "LouisYang841";
+    static final String REPO = "https://github.com/LouisYang841/clickingstage";
+    static final String UPSTREAM = "Clickling 1.1.0（yayameowmeow）· 固定提交 b5808db";
     final Lab a;
     Home(Lab activity) {
         a = activity;
@@ -65,6 +69,38 @@ final class Home {
         lp.leftMargin = dp(gap);
         row.addView(v, lp);
     }
+    String version() {
+        try {
+            String v = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;
+            return v == null ? "" : v;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+    void open(String url) {
+        try {
+            a.startActivity(
+                new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(a, "没有可用的浏览器", Toast.LENGTH_SHORT).show();
+        }
+    }
+    void showAbout() {
+        String v = version();
+        String message = "clickingstage" + (v.isEmpty() ? "" : " " + v) + "\n"
+            + "作者：" + AUTHOR + "\n"
+            + "源码：" + REPO + "\n\n"
+            + "Android 端适配与播放器基于 " + UPSTREAM + "。\n"
+            + "代码遵循 GPL-3.0-or-later；内置 Sproutling 美术由 yayameowmeow 创作，遵循 CC BY-SA 4.0。\n"
+            + "导入的角色包由各自作者授权，不随本应用分发。";
+        new android.app.AlertDialog.Builder(a)
+            .setTitle("关于 clickingstage")
+            .setMessage(message)
+            .setNeutralButton("打开源码", (d, w) -> open(REPO))
+            .setPositiveButton("好", null)
+            .show();
+    }
     LinearLayout header(boolean wide) {
         LinearLayout bar = box(false);
         TextView brand = text("clickingStage", 24, INK, true);
@@ -75,10 +111,16 @@ final class Home {
         bar.addView(mark, dp(40), dp(40));
         flex(bar, brand, 10);
         bar.setMinimumHeight(dp(48));
-        TextView credits = text("v0.10.1  ·  基于 Clickling 1.1.0  ·  GPL-3.0-or-later\n"
-                + "Sproutling © yayameowmeow  ·  CC BY-SA 4.0", 12, 0xff70717d, false);
+        String v = version();
+        TextView credits = text(AUTHOR + (v.isEmpty() ? "" : "  ·  v" + v)
+                + "\n基于 Clickling 1.1.0  ·  GPL-3.0-or-later"
+                + "\nSproutling © yayameowmeow  ·  CC BY-SA 4.0", 12, 0xff70717d, false);
         credits.setGravity(Gravity.END);
         credits.setLineSpacing(dp(2), 1f);
+        credits.setContentDescription("作者 " + AUTHOR + "，点击查看关于 clickingstage");
+        credits.setPadding(dp(6), dp(4), 0, dp(4));
+        credits.setBackground(ripple(Color.TRANSPARENT, 10));
+        credits.setOnClickListener(x -> showAbout());
         if (wide && a.getResources().getConfiguration().fontScale <= 1.3f) {
             bar.addView(credits, -2, -2);
             return bar;
