@@ -53,12 +53,13 @@ impl Network {
             input[i] = dot(&w[22+i*262..], &pooled) + w[39322+i];
         }
         for layer in 0..2 {
-            // PyTorch packed LSTM storage: input, recurrent, then two biases.
-            let p = &w[39472+layer*181200..];
+            // This checkpoint packs BOTH layers' matrices before the biases.
+            let p = &w[39472+layer*180000..];
+            let bias = &w[39472+360000+layer*1200..];
             let mut gates = [0.; 600];
             for (i, g) in gates.iter_mut().enumerate() {
                 *g = dot(&p[i*150..], &input) + dot(&p[90000+i*150..], &self.hidden[layer])
-                    + p[180000+i] + p[180600+i];
+                    + bias[i] + bias[600+i];
             }
             let sigmoid = |v: f32| 1. / (1. + (-v).exp());
             for i in 0..150 {
@@ -183,10 +184,36 @@ mod tests {
             let input = std::array::from_fn(|i| ((i+k*3)%13) as f32 / 16.);
             prob = net.predict(&input);
         }
-        for (a,b) in prob.into_iter().zip([0.19103911, 0.34702106, 0.46193983]) {
+        for (a,b) in prob.into_iter().zip([0.17971272, 0.43433989, 0.38594739]) {
             assert!((a-b).abs() < 0.0001, "{a} vs {b}");
         }
     }
+    #[test]
+    fn model_separates_beats_from_between_beat_frames() {
+        let mut listener = Listener::new();
+        let mut peak = 0f32;
+        let mut trough = 1f32;
+        let mut pulses = 0;
+        for tick in 0..400 {
+            let pcm: [i16;960] = std::array::from_fn(|i| {
+                let t = (tick*960+i) as f64/48000.;
+                let phase = t % 0.5;
+                let v = 0.08*(std::f64::consts::TAU*220.*t).sin()
+                    + 0.55*(-26.*phase).exp()*(std::f64::consts::TAU*65.*phase).sin();
+                (v*32000.) as i16
+            });
+            let mut result = [0.;5];
+            listener.process(&pcm, 60, 0, &mut result);
+            if tick > 200 {
+                peak = peak.max(result[3]);
+                trough = trough.min(result[3]);
+                if result[0] > 0. { pulses += 1; }
+            }
+        }
+        assert!(peak > 0.8 && trough < 0.1, "activation range {trough}..{peak}");
+        assert!((6..=10).contains(&pulses), "{pulses} motions");
+    }
+
     #[test]
     fn frontend_centers_a_tone_and_preserves_silence() {
         let mut f = Features::new();
@@ -203,7 +230,42 @@ mod tests {
     }
 }
 
+// Independent 16 ms windows check for half-time estimates on fast tracks.
+struct Guide {
+    detector: super::Analyzer,
+    window: [u8; 1024],
+    filled: usize,
+    tick: u64,
+    bpm: i32,
+}
+
+impl Guide {
+    fn new() -> Self {
+        Self { detector: super::Analyzer::new(1024,48000), window: [128;1024],
+            filled: 256, tick: 0, bpm: 0 }
+    }
+
+    fn feed(&mut self, pcm: &[i16], sensitivity: i32, offset: i32) -> [f32; 2] {
+        let mut pulse = [0.;2];
+        for &sample in pcm {
+            self.window[self.filled] = (128 + ((sample as i32+128)>>8)).min(255) as u8;
+            self.filled += 1;
+            if self.filled != self.window.len() { continue; }
+            let mut beat = [0.;2];
+            self.tick += 1;
+            self.bpm = self.detector.push(&self.window, self.tick,
+                ((sensitivity.clamp(0,100)+5)/10) as u8, offset, &mut beat);
+            if beat[0] > 0. { pulse = beat; }
+            self.window.copy_within(768..,0);
+            self.filled = 256;
+        }
+        pulse
+    }
+}
+
 struct Listener {
+    guide: Guide,
+    last_motion: u64,
     features: Features,
     net: Network,
     tempo: Tempo,
@@ -217,7 +279,7 @@ struct Listener {
 
 impl Listener {
     fn new() -> Self {
-        Self { features: Features::new(), net: Network::new(), tempo: Tempo::default(),
+        Self { guide: Guide::new(), last_motion: 0, features: Features::new(), net: Network::new(), tempo: Tempo::default(),
             prev: [0.;3], before: 0., frames: 0, silent: 0, level: 0., average: 0. }
     }
 
@@ -232,6 +294,8 @@ impl Listener {
                     self.net.cell = [[0.;150];2];
                     self.tempo = Tempo::default();
                     self.frames = 0;
+                    self.guide = Guide::new();
+                    self.last_motion = 0;
                     self.level = 0.;
                     self.prev = [0.;3];
                     self.before = 0.;
@@ -262,12 +326,28 @@ impl Listener {
         // Account for the centered 64 ms window and one frame of peak lookahead.
         let status = self.tempo.push(self.frames as f64 * 0.020,
             peak.then_some((last as f64, strength)), offset + 52, &mut beat);
+        let guide_beat = self.guide.feed(pcm, sensitivity, offset);
         if self.silent as f64 * 0.020 > self.tempo.silence_limit() || self.level < 0.0005 {
             return 0;
         }
-        result[..2].copy_from_slice(&beat);
-        result[2] = self.tempo.confidence();
-        status
+        let guide_score = self.guide.detector.tracker.confidence();
+        let double = status > 0 && self.guide.bpm >= 150
+            && (self.guide.bpm - 2*status).abs() <= 5;
+        let use_guide = self.guide.bpm > 0 && guide_score >= 0.90 && (double || status < 0);
+        let bpm = if use_guide {
+            beat = guide_beat;
+            if self.prev[1] > 0.5 { beat[0] *= 1.2; }
+            result[2] = guide_score;
+            self.guide.bpm
+        } else {
+            result[2] = self.tempo.confidence();
+            status
+        };
+        if beat[0] > 0. && self.frames - self.last_motion >= 8 {
+            self.last_motion = self.frames;
+            result[..2].copy_from_slice(&beat);
+        }
+        bpm
     }
 }
 

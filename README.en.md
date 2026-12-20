@@ -19,6 +19,7 @@ You need an ARM64 device running Android 10 or later with OpenGL ES 3.0. Sproutl
 - **Overlay settings** apply to all pets. Size ranges from −50% to +50%, with 0% at the original size. Opacity ranges from 10% to 100%. The control turns red above 80%, or earlier if Android has a lower threshold for blocking touches.
 
 - **Music sync** is off by default. The default **Playback audio** mode needs recording permission and Android sharing consent. The app only analyzes permitted playback audio locally. It never captures screen images, opens the microphone, saves audio or uploads it. Leaving the home screen without a floating pet stops sharing. Enable sync again to request a new session.
+- Toggle experimental BeatNet during playback capture to compare it with the original detector. Its bundled model runs on the CPU and estimates beats and downbeats. The original detector cross-checks half-tempo estimates on fast tracks.
 - **Visualizer** is also available. Disable sync if playback sounds distorted or the waveform stays flat. Switching inputs turns sync off.
 - Purple bars show signal levels and pink dots mark beat events. The pet follows accents until it locks onto a tempo. The match score shows how closely recent accents fit the beat. Adjust sensitivity and motion amplitude. Once locked, positive offsets move earlier and negative offsets later.
 
