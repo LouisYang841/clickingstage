@@ -115,7 +115,7 @@
     <string name="music_session">Audio session ID</string>
     <string name="music_source_hint">Use 0 for automatic mode or enter the current player session ID for this run. Purple bars show signal levels. Pink dots mark beats.</string>
     <string name="music_fallback">Player session unavailable. Using global output.</string>
-    <string name="music_listening">Finding the beat…</string>
+    <string name="music_listening">Following accents · Finding tempo…</string>
     <string name="music_bpm">Following music · %1$d BPM</string>
     <string name="sensitivity">Sensitivity</string>
     <string name="amplitude">Motion amplitude</string>

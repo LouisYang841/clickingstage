@@ -115,7 +115,7 @@
     <string name="music_session">音频会话 ID</string>
     <string name="music_source_hint">0 为自动模式。也可输入播放器当前的音频会话 ID，仅本次生效。紫色波形表示信号，粉色圆点表示节拍。</string>
     <string name="music_fallback">播放器会话不可用，已切回全局输出</string>
-    <string name="music_listening">正在识别节拍…</string>
+    <string name="music_listening">跟随重音中 · 正在识别速度…</string>
     <string name="music_bpm">正在跟随音乐 · %1$d BPM</string>
     <string name="sensitivity">灵敏度</string>
     <string name="amplitude">动作幅度</string>

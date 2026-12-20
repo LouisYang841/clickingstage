@@ -28,6 +28,24 @@ impl Analyzer {
         }
     }
 
+    // Short Visualizer snapshots can lose phase coherence. Until Clickling
+    // locks a tempo, react to strong attacks in its existing six-band flux.
+    fn attack(&self, sense: u8) -> bool {
+        let mut frames = self.tracker.history.iter().rev();
+        let energy = |v: &Frame| {
+            v[0].powi(2) + v[1].powi(2) + 0.6 * v[2].powi(2)
+                + 0.35 * (v[3].powi(2) + v[4].powi(2) + v[5].powi(2))
+        };
+        let Some(current) = frames.next().map(energy) else { return false };
+        let n = frames.len().min(48);
+        if n < 15 || current < 0.08 { return false; }
+        let (sum, squares) = frames.take(n).map(energy)
+            .fold((0., 0.), |(sum, sq), x| (sum + x, sq + x*x));
+        let mean = sum / n as f32;
+        let deviation = (squares / n as f32 - mean * mean).max(0.).sqrt();
+        current > mean + (2.8 - 0.22 * sense as f32) * deviation.max(0.02)
+    }
+
     fn push(&mut self, wave: &[u8], tick: u64, sense: u8, offset: i32, beat: &mut [f32; 2]) -> i32 {
         *beat = [0.; 2];
         let t = tick as f64 * HOP;
@@ -72,6 +90,12 @@ impl Analyzer {
             self.tracker.due(t, lead, 0.6 + 0.08 * sense as f32)
         {
             *beat = [strength, interval];
+        } else if !quiet && self.tracker.period == 0.
+            && t - self.tracker.last_sent >= 0.32 && self.attack(sense) {
+            let gap = t - self.tracker.last_sent;
+            self.tracker.last_sent = t;
+            let interval = if gap > 0.86 { 0.5 } else { gap as f32 };
+            *beat = [0.55 + 0.055 * sense as f32, interval];
         }
         if self.tracker.period > 0. { (60. / self.tracker.period).round() as i32 } else { -1 }
     }
@@ -99,6 +123,23 @@ pub unsafe extern "C" fn analyze_music(wave: *const u8, n: usize, rate: u32, tic
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn attacks_before_tempo_lock_but_no_repeats_on_steady_sound() {
+        let mut a = Analyzer::new(1024, 48000);
+        let mut wave = [128u8; 1024];
+        for tick in 0..90 {
+            if tick == 0 || tick == 20 {
+                for (i, x) in wave.iter_mut().enumerate() {
+                    *x = (128. + (if tick == 0 { 8. } else { 96. }) * (i as f32 * 0.012).sin()) as u8;
+                }
+            }
+            let mut beat = [0.; 2];
+            let status = a.push(&wave, tick, 6, 0, &mut beat);
+            if tick == 20 { assert_eq!(status, -1); }
+            assert_eq!(beat[0] > 0., tick == 20);
+        }
+    }
+
     #[test]
     fn offset_and_resume_after_a_gap() {
         let mut early = Analyzer::new(1024, 48000);
