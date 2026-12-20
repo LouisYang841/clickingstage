@@ -48,6 +48,29 @@ The first build creates a local debug key under `build/`. Keep it for subsequent
 
 Building in Termux on ARM64 Android is also possible. Set `CC_ANDROID`, `CARGO`, and `ANDROID_JAR` to the Android compiler, Cargo, and platform JAR. Put Android build tools on your PATH and provide a Rust toolchain targeting aarch64-linux-android. With a local ARM64 JDK, `sh scripts/build.sh smoke` checks JNI, 180 animation frames, and a temporary two-character pack. It does not measure GPU performance.
 
+## Roadmap
+
+These features are planned. They are not implemented and have no schedule. Both keep the current offline stance: no network permission is added and packs and preferences stay in the app's private storage.
+
+### Reacting to music
+
+Use Android's `android.media.audiofx.Visualizer` to read the audio output, extracting low, mid, and high band energy plus beat timing to drive the pet.
+
+- Creating a Visualizer needs the `RECORD_AUDIO` permission, requested only when the user turns on the music feature. If permission is denied, the device does not support it, or nothing is playing, the feature stays off and tap, petting, and dragging behave exactly as they do now.
+- The values feed the existing animation and rig: breath and accessory swing amplitude, head and body squash and stretch, sway while lifted, and a bounce or particle burst on beats. The mapping is meant to be configurable per pack, with built-in defaults so existing packs need no changes.
+- Callback rate and resolution come from the system, so beat detection has to be smoothed and thresholded in the app. Results can differ across ROMs, Bluetooth output, and muted audio; the docs will state what has been verified on real devices.
+- Press, release, idle, and dialogue sound effects remain a separate item. Music reactivity comes first, and shared audio permissions will be documented together.
+
+### Simple physics
+
+Let the floating pet actually be thrown and bounce off the screen edges.
+
+- Releasing the pet gives it the recent finger velocity. Gravity, air drag, and edge bounce then run per frame, and a slow pet settles back into its idle animation.
+- Bounces lose energy and change angle. Hitting an edge also triggers a bump animation and any particles the pack provides, so the pet neither sticks to nor jitters along the edge.
+- Physics only applies to the overlay. The preview keeps its fixed canvas. Slow pick-ups and slow releases stay as they are; only a clear flick becomes inertia.
+- Window position keeps using the current path (`Lab.place` with `updateViewLayout`) and respects each Android version's transparent-edge touch limits. The half of the pet allowed beyond an edge stays cropped by the current rules, and the bounce range matches it.
+- A thrown window moves continuously, which can affect touches reaching apps below and power management on some ROMs. The feature gets its own switch and a note in settings.
+
 ## Code and licensing
 
 Cargo uses the submodule’s clickling-core directly. The preparation script extracts desktop animation, part, and rendering code from the pinned revision. Review the source ranges and APIs before updating upstream. The Android port covers Rust scene state, touch input, JNI, OpenGL ES, and overlays. Rendering uses Choreographer and a monotonic clock.
