@@ -63,7 +63,7 @@ public final class Reports extends Application {
         if (last.isFile()) {
             try {
                 String text = new String(Files.readAllBytes(last.toPath()), StandardCharsets.UTF_8);
-                pending.add(new Issue("上次运行异常退出", text, true));
+                pending.add(new Issue("", text, true));
                 Files.deleteIfExists(last.toPath());
             } catch (IOException ignored) {
                 // A failed read must not stop startup.
@@ -79,11 +79,11 @@ public final class Reports extends Application {
 
     private String format(String thread, String message) {
         if (message.length() > LIMIT)
-            message = message.substring(0, LIMIT) + "\n…（内容已截断）";
-        message = message.replaceAll("(?i)(content|file)://[^\\s]+", "[文件地址]")
-                      .replaceAll("/(storage/|sdcard/|data/)[^\\s]+", "[本地路径]");
+            message = message.substring(0, LIMIT) + "\n… (report truncated)";
+        message = message.replaceAll("(?i)(content|file)://[^\\s]+", "[file URI]")
+                      .replaceAll("/(storage/|sdcard/|data/)[^\\s]+", "[local path]");
         return "clickingStage " + version + "  ·  Android " + Build.VERSION.RELEASE + " (API "
-            + Build.VERSION.SDK_INT + ")\n线程 " + thread + "\n\n" + message;
+            + Build.VERSION.SDK_INT + ")\nThread: " + thread + "\n\n" + message;
     }
 
     static void error(Context c, String title, Throwable error) {
@@ -146,11 +146,9 @@ public final class Reports extends Application {
             int current = host.opacity();
             int limit = host.opacityWarningLimit();
             boolean high = current > limit;
-            String advice = high
-                ? "若退出前出现系统触摸拦截提示，请在「悬浮窗设置」中将不透明度降至 " + limit + "% 或以下再试。"
-                : "高于 " + limit + "% 时可能触发系统触摸拦截。当前设置在建议范围内。";
+            String advice = host.tr(high ? R.string.high_hint : R.string.normal_hint, limit);
             TextView hint = new TextView(host);
-            hint.setText("悬浮窗不透明度当前为 " + current + "%。" + advice);
+            hint.setText(host.tr(R.string.current_opacity, current) + " " + advice);
             hint.setTextSize(14);
             hint.setTextColor(high ? 0xffaa2338 : Home.MUTED);
             hint.setPadding(host.dp(22), host.dp(12), host.dp(22), host.dp(8));
@@ -160,11 +158,12 @@ public final class Reports extends Application {
         } else {
             scroll.addView(details);
         }
+        String title = issue.previousCrash ? host.tr(R.string.crash) : issue.title;
         AlertDialog box = new AlertDialog.Builder(host)
-                              .setTitle(issue.title)
+                              .setTitle(title)
                               .setView(scroll)
-                              .setNeutralButton("复制报错信息", null)
-                              .setPositiveButton("关闭", null)
+                              .setNeutralButton(host.tr(R.string.copy), null)
+                              .setPositiveButton(host.tr(R.string.close), null)
                               .create();
         box.setCanceledOnTouchOutside(false);
         box.setOnDismissListener(d -> {
@@ -185,10 +184,10 @@ public final class Reports extends Application {
             try {
                 ClipboardManager clipboard = getSystemService(ClipboardManager.class);
                 clipboard.setPrimaryClip(
-                    ClipData.newPlainText("clickingStage", issue.title + "\n" + issue.text));
-                copy.setText("已复制");
+                    ClipData.newPlainText("clickingStage", title + "\n" + issue.text));
+                copy.setText(host.tr(R.string.copied));
             } catch (RuntimeException problem) {
-                Toast.makeText(host, "复制失败，请长按文字手动复制", Toast.LENGTH_LONG).show();
+                Toast.makeText(host, host.tr(R.string.copy_failed), Toast.LENGTH_LONG).show();
             }
         });
     }

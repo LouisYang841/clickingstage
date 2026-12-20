@@ -7,7 +7,7 @@ final class Motion {
     private static native byte[] takeDetail();
     static IllegalStateException failure(String step, int code) {
         byte[] raw = takeDetail();
-        String message = raw == null ? "原生模块未提供更多信息"
+        String message = raw == null ? "No additional native diagnostics"
                                      : new String(raw, java.nio.charset.StandardCharsets.UTF_8);
         return new IllegalStateException(step + " (" + code + ")\n" + message);
     }

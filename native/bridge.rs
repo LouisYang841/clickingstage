@@ -48,7 +48,7 @@ pub unsafe extern "C" fn load_pet(ctx:*mut c_void,path:*const c_char,choice:i32)
 #[unsafe(no_mangle)]
 pub extern "C" fn scene_init(px:i32,enabled:u32)->i32{
  diagnostics::clear();
- let Some(src)=SOURCE.lock().unwrap().clone()else{return diagnostics::fail(-1,"未加载角色")};
+ let Some(src)=SOURCE.lock().unwrap().clone()else{return diagnostics::fail(-1,"No character loaded")};
  let c=library::visible(&src,enabled);
  let gl=unsafe{glow::Context::from_loader_function_cstr(|n|glproc(n.as_ptr()))};
  let tx=gfx::Textures::default();

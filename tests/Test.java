@@ -33,7 +33,7 @@ public class Test {
             java.nio.file.Files.write(input, "bad input".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             int code = Motion.load(args[0], -2, new Test());
             String reason = Motion.failure("import",code).getMessage();
-            if (code != -3 || !reason.contains("Clickling 导入失败") || !reason.contains("cvclk")
+            if (code != -3 || !reason.contains("Clickling import failed") || !reason.contains("cvclk")
                 || Motion.failure("import",code).getMessage().contains("cvclk"))
                 throw new AssertionError(reason);
             System.out.println("Invalid package preserved original JNI error once");

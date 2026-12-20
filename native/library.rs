@@ -8,19 +8,16 @@ use std::path::Path;
 // 0..11 belong to Clickling rigs. Leave room before the three doll slots.
 const TOP: usize = 16;
 
-fn label(part: &Value) -> &str {
+fn kind(part: &Value) -> &str {
     let settings = &part["s"];
-    if let Some(name) = settings["name"].as_str().filter(|n| !n.trim().is_empty()) {
-        return name;
-    }
     match part["kind"].as_str() {
-        Some("ear") if settings["drop"] == true => "垂耳",
-        Some("ear") if settings["ant"] == true => "触角",
-        Some("ear") => "耳朵",
-        Some("tail") if settings["head"] == true => "发束",
-        Some("tail") => "尾巴",
-        Some("wing") => "翅膀",
-        _ => "道具",
+        Some("ear") if settings["drop"] == true => "floppy_ears",
+        Some("ear") if settings["ant"] == true => "antennae",
+        Some("ear") => "ears",
+        Some("tail") if settings["head"] == true => "hair_tuft",
+        Some("tail") => "tail",
+        Some("wing") => "wings",
+        _ => "prop",
     }
 }
 
@@ -28,13 +25,14 @@ pub fn options(source: &Source) -> Vec<Value> {
     let mut list = Vec::new();
     if let Some(parts) = source.ch.get("rig").and_then(Value::as_array) {
         for (i, part) in parts.iter().enumerate().take(TOP) {
-            list.push(json!({"index": i, "id": part["id"], "name": label(part),
+            list.push(json!({"index": i, "id": part["id"], "name": part["s"]["name"].as_str().unwrap_or(""),
+                             "kind": kind(part),
                              "on": part["on"] != false}));
         }
     }
     for (i, &prefix) in PREFIXES.iter().enumerate() {
         if source.decoded.contains_key(prefix) {
-            list.push(json!({"index": TOP+i, "id": prefix, "name": format!("头顶挂件 {}", i+1),
+            list.push(json!({"index": TOP+i, "id": prefix, "slot": i+1,
                 "on": source.ch.get(&format!("{prefix}On")) != Some(&Value::Bool(false))}));
         }
     }
@@ -59,17 +57,17 @@ pub fn visible(source: &Source, mask: u32) -> clickling_core::js::Obj {
 
 // -2 imports a document, -1 resumes, nonnegative indices select from Store::list.
 pub fn load(dir: &Path, choice: i32) -> Result<(Source, String), i32> {
-    let store = Store::open(dir).map_err(|e| fail(-2, format!("打开角色库失败：{e}")))?;
+    let store = Store::open(dir).map_err(|e| fail(-2, format!("Could not open the library: {e}")))?;
     let active = dir.join("active");
     let mut report = bundle::ImportResult::default();
     let mut bundled = false;
     let ids = match choice {
         -2 => {
             report = bundle::import_file(&store, &dir.join("input.cvclk"), &|_| None,
-                                         &Default::default()).map_err(|e| fail(-3, format!("Clickling 导入失败：{e}")))?;
+                                         &Default::default()).map_err(|e| fail(-3, format!("Clickling import failed: {e}")))?;
             if report.added.is_empty() {
-                let reason = report.skipped.first().map(|(_, r)| r.as_str()).unwrap_or("无可用角色");
-                return Err(fail(-4, format!("未导入可用角色，跳过 {} 个，缺少 {} 项资源。{reason}",
+                let reason = report.skipped.first().map(|(_, r)| r.as_str()).unwrap_or("No usable characters");
+                return Err(fail(-4, format!("No characters imported. Skipped: {}, missing assets: {}. {reason}",
                     report.skipped.len(), report.missing)));
             }
             report.added.clone()
@@ -81,11 +79,11 @@ pub fn load(dir: &Path, choice: i32) -> Result<(Source, String), i32> {
             }
             if ids.is_empty() {
                 bundled = true;
-                ids.push(crate::defaults::install(&store, false).map_err(|e| fail(-5, format!("安装内置角色失败：{e}")))?);
+                ids.push(crate::defaults::install(&store, false).map_err(|e| fail(-5, format!("Could not install the built-in character: {e}")))?);
             }
             ids
         }
-        n if n >= 0 => vec![store.ids().get(n as usize).ok_or_else(|| fail(-7, "所选角色已不在列表中"))?.clone()],
+        n if n >= 0 => vec![store.ids().get(n as usize).ok_or_else(|| fail(-7, "The selected character is no longer in the library"))?.clone()],
         _ => return Err(-7),
     };
     for id in ids {
@@ -106,17 +104,17 @@ pub fn load(dir: &Path, choice: i32) -> Result<(Source, String), i32> {
             "skipReasons": report.skipped.iter().take(10).collect::<Vec<_>>(),
             "missing": report.missing, "unknown": report.unknown_parts, "dropped": report.dropped_parts
         });
-        std::fs::write(&active, &id).map_err(|e| fail(-6, format!("保存当前角色失败：{e}")))?;
+        std::fs::write(&active, &id).map_err(|e| fail(-6, format!("Could not save the current character: {e}")))?;
         return Ok((source, info.to_string()));
     }
-    Err(fail(-5, "未能解码角色的身体或头部图片（body / head1）"))
+    Err(fail(-5, "Cannot decode the body or head image (body / head1)"))
 }
 
 // Use the confirmed identifier, never a row index that can shift on import.
 pub fn remove(dir: &Path, id: &str) -> Result<(), i32> {
-    let store = Store::open(dir).map_err(|e| fail(-2, format!("打开角色库失败：{e}")))?;
+    let store = Store::open(dir).map_err(|e| fail(-2, format!("Could not open the library: {e}")))?;
     if !store.exists(id) || !store.ids().iter().any(|entry| entry == id) {
-        return Err(fail(-7, "角色不存在或已被删除"));
+        return Err(fail(-7, "Character not found or already deleted"));
     }
-    store.remove(id).map_err(|e| fail(-9, format!("删除角色文件失败：{e}")))
+    store.remove(id).map_err(|e| fail(-9, format!("Could not delete the character files: {e}")))
 }

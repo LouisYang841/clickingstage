@@ -12,8 +12,15 @@ final class Home {
     // Author and upstream credit shown in the header and the About dialog.
     static final String AUTHOR = "LouisYang841";
     static final String REPO = "https://github.com/LouisYang841/clickingstage";
-    static final String UPSTREAM = "Clickling 1.1.0（yayameowmeow）· 固定提交 b5808db";
     final Lab a;
+    private Runnable updateCredits, updateSettings;
+
+    void refreshLabels() {
+        a.updateLanguageButton();
+        a.pick.setText(a.tr(R.string.import_file));
+        updateCredits.run();
+        updateSettings.run();
+    }
     Home(Lab activity) {
         a = activity;
     }
@@ -83,22 +90,17 @@ final class Home {
                 new android.content.Intent(android.content.Intent.ACTION_VIEW,
                     android.net.Uri.parse(url)));
         } catch (Exception e) {
-            Toast.makeText(a, "没有可用的浏览器", Toast.LENGTH_SHORT).show();
+            Toast.makeText(a, a.tr(R.string.browser_missing), Toast.LENGTH_SHORT).show();
         }
     }
     void showAbout() {
         String v = version();
-        String message = "clickingstage" + (v.isEmpty() ? "" : " " + v) + "\n"
-            + "作者：" + AUTHOR + "\n"
-            + "源码：" + REPO + "\n\n"
-            + "Android 端适配与播放器基于 " + UPSTREAM + "。\n"
-            + "代码遵循 GPL-3.0-or-later；内置 Sproutling 美术由 yayameowmeow 创作，遵循 CC BY-SA 4.0。\n"
-            + "导入的角色包由各自作者授权，不随本应用分发。";
+        String message = "clickingStage " + v + "\n" + a.tr(R.string.about_text, AUTHOR, REPO);
         new android.app.AlertDialog.Builder(a)
-            .setTitle("关于 clickingstage")
+            .setTitle(a.tr(R.string.about))
             .setMessage(message)
-            .setNeutralButton("打开源码", (d, w) -> open(REPO))
-            .setPositiveButton("好", null)
+            .setNeutralButton(a.tr(R.string.source_code), (d, w) -> open(REPO))
+            .setPositiveButton(a.tr(R.string.ok), null)
             .show();
     }
     LinearLayout header(boolean wide) {
@@ -107,21 +109,39 @@ final class Home {
         brand.setLetterSpacing(-0.035f);
         brand.setGravity(Gravity.CENTER_VERTICAL);
         ImageView mark = new ImageView(a);
-        mark.setImageResource(a.getResources().getIdentifier("mark", "drawable", a.getPackageName()));
+        mark.setImageResource(R.drawable.mark);
         bar.addView(mark, dp(40), dp(40));
+        brand.setMaxLines(1);
+        brand.setAutoSizeTextTypeUniformWithConfiguration(14, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         flex(bar, brand, 10);
+        Button language = button("", false);
+        a.languageButton = language;
+        language.setEnabled(!a.loading);
+        language.setTextSize(13);
+        language.setCompoundDrawablesWithIntrinsicBounds(R.drawable.globe, 0, 0, 0);
+        language.setCompoundDrawablePadding(dp(5));
+        language.setPadding(dp(10), 0, dp(10), 0);
+        language.setMinWidth(dp(102));
+        a.updateLanguageButton();
+        language.setOnClickListener(v -> a.cycleLanguage());
+        bar.addView(language, -2, dp(48));
         bar.setMinimumHeight(dp(48));
         String v = version();
-        TextView credits = text(AUTHOR + (v.isEmpty() ? "" : "  ·  v" + v)
-                + "\n基于 Clickling 1.1.0  ·  GPL-3.0-or-later"
-                + "\nSproutling © yayameowmeow  ·  CC BY-SA 4.0", 12, 0xff70717d, false);
+        TextView credits = text("", 12, 0xff70717d, false);
+        updateCredits = () -> {
+            credits.setText(AUTHOR + (v.isEmpty() ? "" : "  ·  v" + v)
+                + "\n" + a.tr(R.string.credits)
+                + "\nSproutling © yayameowmeow  ·  CC BY-SA 4.0");
+            credits.setContentDescription(a.tr(R.string.about_hint, AUTHOR));
+        };
+        updateCredits.run();
         credits.setGravity(Gravity.END);
         credits.setLineSpacing(dp(2), 1f);
-        credits.setContentDescription("作者 " + AUTHOR + "，点击查看关于 clickingstage");
         credits.setPadding(dp(6), dp(4), 0, dp(4));
         credits.setBackground(ripple(Color.TRANSPARENT, 10));
         credits.setOnClickListener(x -> showAbout());
-        if (wide && a.getResources().getConfiguration().fontScale <= 1.3f) {
+        if (wide) {
+            credits.setPadding(dp(20), dp(4), 0, dp(4));
             bar.addView(credits, -2, -2);
             return bar;
         }
@@ -141,7 +161,7 @@ final class Home {
         hero.addView(a.stage, zone);
         LinearLayout caption = box(true);
         caption.setGravity(Gravity.CENTER);
-        a.title = text("正在加载…", 23, INK, true);
+        a.title = text(a.tr(R.string.loading), 23, INK, true);
         a.title.setSingleLine();
         a.title.setGravity(Gravity.CENTER);
         a.title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -181,16 +201,17 @@ final class Home {
         panel.setBackground(bg(Color.WHITE, 22));
         panel.setPadding(dp(20), dp(12), dp(20), dp(15));
         LinearLayout top = box(false);
-        TextView heading = text("悬浮窗设置", 17, INK, true);
+        TextView heading = text(a.tr(R.string.overlay_settings), 17, INK, true);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         flex(top, heading, 0);
-        Button reset = button("恢复默认", false);
+        Button reset = button(a.tr(R.string.reset), false);
         reset.setTextSize(13);
         reset.setBackground(ripple(Color.TRANSPARENT, 12));
         top.addView(reset, dp(78), dp(40));
         add(panel, top, 40, 0);
-        SeekBar scale = slider(0, 100, 50 + a.scalePercent(), "角色大小");
-        TextView size = control(panel, text("角色大小", 14, INK, true), scale);
+        SeekBar scale = slider(0, 100, 50 + a.scalePercent(), a.tr(R.string.size));
+        TextView sizeLabel = text(a.tr(R.string.size), 14, INK, true);
+        TextView size = control(panel, sizeLabel, scale);
         LinearLayout ticks = box(false);
         for (String t : new String[] {"−50%", "0%", "+50%"}) {
             TextView mark = text(t, 12, MUTED, false);
@@ -202,8 +223,8 @@ final class Home {
         ticks.setPadding(dp(4), 0, dp(4), 0);
         add(panel, ticks, 18, 0);
         int limit = a.defaultOpacity();
-        SeekBar opacity = slider(10, 100, a.opacity(), "悬浮窗不透明度");
-        TextView opacityLabel = text("不透明度", 14, INK, true);
+        SeekBar opacity = slider(10, 100, a.opacity(), a.tr(R.string.overlay_opacity));
+        TextView opacityLabel = text(a.tr(R.string.opacity), 14, INK, true);
         TextView alpha = control(panel, opacityLabel, opacity);
         int warningLimit = a.opacityWarningLimit();
         int red = 0xffcb233b;
@@ -224,8 +245,8 @@ final class Home {
             opacity.setProgressTintList(tint);
             opacity.setProgressBackgroundTintList(ColorStateList.valueOf(warn ? 0xffffb5bc : 0xffe1e1f3));
             note.setTextColor(warn ? red : MUTED);
-            note.setText(warn ? "超过 " + warningLimit + "% 可能触发系统触摸拦截提示"
-                              : "上滑提起，拖到喜欢的位置后松手");
+            note.setText(warn ? a.tr(R.string.warning, warningLimit)
+                              : a.tr(R.string.drag_hint));
         };
         SeekBar.OnSeekBarChangeListener listener = new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int progress, boolean user) {
@@ -262,9 +283,69 @@ final class Home {
             scale.setProgress(50);
             opacity.setProgress(limit);
         });
+        updateSettings = () -> {
+            heading.setText(a.tr(R.string.overlay_settings));
+            reset.setText(a.tr(R.string.reset));
+            scale.setContentDescription(a.tr(R.string.size));
+            sizeLabel.setText(a.tr(R.string.size));
+            opacity.setContentDescription(a.tr(R.string.overlay_opacity));
+            opacityLabel.setText(a.tr(R.string.opacity));
+            refresh.run();
+        };
         refresh.run();
         return panel;
     }
+    // Freeform windows can resize without recreating the activity. Measure the
+    // available width after insets, keeping the preview surface and controls attached.
+    private final class Page extends FrameLayout {
+        final LinearLayout root = box(true), body = box(true);
+        final LinearLayout left = box(true), right = box(true);
+        final FrameLayout hero = scene();
+        private boolean wide, inlineCredits;
+
+        Page() {
+            super(a);
+            addView(root, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+            add(root, header(false), -2, 0);
+            add(root, body, -2, 18);
+            body.setBaselineAligned(false);
+            add(body, left, -2, 0);
+            add(body, right, -2, 14);
+            add(left, hero, 386, 0);
+            root.setPadding(dp(16), dp(16), dp(16), dp(24));
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = MeasureSpec.getSize(widthSpec);
+            boolean columns = width >= dp(760);
+            boolean inline = columns && getResources().getConfiguration().fontScale <= 1.3f;
+            if (inline != inlineCredits) {
+                inlineCredits = inline;
+                root.removeViewAt(0);
+                root.addView(header(inline), 0, new LinearLayout.LayoutParams(-1, -2));
+            }
+            if (columns != wide) {
+                wide = columns;
+                int pad = dp(wide ? 26 : 16);
+                root.setPadding(pad, dp(16), pad, dp(24));
+                body.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+                left.setLayoutParams(wide ? new LinearLayout.LayoutParams(0, -1, 1)
+                                          : new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout.LayoutParams side = wide ? new LinearLayout.LayoutParams(0, -2, 1)
+                                                      : new LinearLayout.LayoutParams(-1, -2);
+                if (wide)
+                    side.leftMargin = dp(24);
+                else
+                    side.topMargin = dp(14);
+                right.setLayoutParams(side);
+                hero.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(wide ? 374 : 386), wide ? 1 : 0));
+            }
+            root.getLayoutParams().width = Math.min(width, dp(wide ? 1000 : 530));
+            super.onMeasure(widthSpec, heightSpec);
+        }
+    }
+
     void build() {
         ScrollView scroll = new ScrollView(a);
         scroll.setFillViewport(true);
@@ -276,59 +357,29 @@ final class Home {
         });
         a.getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        FrameLayout center = new FrameLayout(a);
-        LinearLayout root = box(true);
-        boolean wide = a.getResources().getConfiguration().screenWidthDp >= 760;
-        int pad = wide ? 26 : 16;
-        root.setPadding(dp(pad), dp(16), dp(pad), dp(24));
-        center.addView(root,
-            new FrameLayout.LayoutParams(
-                Math.min(a.getResources().getDisplayMetrics().widthPixels, dp(wide ? 1000 : 530)), -2,
-                Gravity.CENTER));
-        scroll.addView(center);
-        add(root, header(wide), -2, 0);
-        LinearLayout body = box(!wide), left = box(true), right = box(true);
-        add(root, body, -2, 18);
-        if (wide) {
-            body.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-            LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, -2, 1);
-            side.leftMargin = dp(24);
-            body.addView(right, side);
-        } else {
-            add(body, left, -2, 0);
-            add(body, right, -2, 14);
-        }
-        FrameLayout hero = scene();
-        if (wide)
-            left.addView(hero, new LinearLayout.LayoutParams(-1, dp(374), 1));
-        else
-            add(left, hero, 386, 0);
-        a.toggle = button("开启悬浮桌宠", true);
+        Page page = new Page();
+        scroll.addView(page);
+        LinearLayout left = page.left, right = page.right;
+        a.toggle = button(a.tr(R.string.show_pet), true);
         a.toggle.setEnabled(false);
         add(left, a.toggle, 54, 14);
         LinearLayout actions = box(false);
-        a.library = button("选择角色", false);
+        a.library = button(a.tr(R.string.library), false);
         a.library.setEnabled(false);
-        a.pick = button("＋  导入.cvclk", false);
+        a.pick = button(a.tr(R.string.import_file), false);
+        for (Button action : new Button[] {a.library, a.pick}) {
+            action.setMaxLines(1);
+            action.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         flex(actions, a.library, 0);
         flex(actions, a.pick, 12);
         add(right, actions, 48, 0);
         a.card = new PackageCard(a);
         add(right, a.card, -2, 14);
-        a.parts = button("显示部件", false);
+        a.parts = button(a.tr(R.string.parts), false);
         a.parts.setVisibility(View.GONE);
         add(right, a.parts, 46, 10);
         add(right, settings(), -2, 14);
-        if (wide) {
-            right.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-                int height = Math.max(dp(442), b - t);
-                ViewGroup.LayoutParams lp = left.getLayoutParams();
-                if (lp.height != height) {
-                    lp.height = height;
-                    left.setLayoutParams(lp);
-                }
-            });
-        }
         a.setContentView(scroll);
     }
 }

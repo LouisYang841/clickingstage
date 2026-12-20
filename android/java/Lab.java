@@ -13,11 +13,14 @@ import org.json.*;
 public class Lab extends Activity {
     Home home;
     Player floating, preview;
-    Button toggle, pick, library, parts;
+    Button toggle, pick, library, parts, languageButton;
+    boolean restoreOverlay;
     TextView title, status;
     Pet pet;
     PackageCard card;
     boolean loading;
+    int statusLabel = R.string.gesture_hint;
+    Uri pendingOpen;
     FrameLayout stage;
     String preferenceKey;
     int mask, fx, fy;
@@ -27,9 +30,9 @@ public class Lab extends Activity {
     void closePet() {
         if (floating != null) {
             Player old = floating;
-            Reports.guard(this, "关闭悬浮窗失败", () -> getWindowManager().removeView(old));
+            Reports.guard(this, tr(R.string.close_failed), () -> getWindowManager().removeView(old));
             floating = null;
-            toggle.setText("开启悬浮桌宠");
+            toggle.setText(tr(R.string.show_pet));
         }
     }
     void rebuild() {
@@ -90,7 +93,7 @@ public class Lab extends Activity {
                         else if (gesture == Gesture.LIFT) {
                             view.event(3, rx, ry);
                             place(view, w, bounds, left + Math.round(dx), top + Math.round(dy));
-                            Reports.guard(Lab.this, "移动悬浮窗失败",
+                            Reports.guard(Lab.this, tr(R.string.move_failed),
                                 () -> getWindowManager().updateViewLayout(v, w));
                         }
                         break;
@@ -130,7 +133,7 @@ public class Lab extends Activity {
             return;
         WindowManager.LayoutParams w = (WindowManager.LayoutParams) floating.getLayoutParams();
         w.alpha = percent / 100f;
-        Reports.guard(this, "调整悬浮窗失败", () -> getWindowManager().updateViewLayout(floating, w));
+        Reports.guard(this, tr(R.string.resize_failed), () -> getWindowManager().updateViewLayout(floating, w));
     }
     static final String SCALE = "overlayScale";
     int scalePercent() {
@@ -159,7 +162,7 @@ public class Lab extends Activity {
         preview.setScaleY(factor);
     }
     void togglePet() {
-        Reports.guard(this, "开启悬浮窗失败", this::changeOverlay);
+        Reports.guard(this, tr(R.string.open_failed), this::changeOverlay);
     }
     void changeOverlay() {
         if (floating != null) {
@@ -191,16 +194,17 @@ public class Lab extends Activity {
         try {
             getWindowManager().addView(f, w);
             floating = f;
-            toggle.setText("关闭悬浮桌宠");
+            toggle.setText(tr(R.string.hide_pet));
         } catch (WindowManager.BadTokenException | SecurityException ex) {
-            Reports.error(this, "开启悬浮窗失败，请检查权限", ex);
+            Reports.error(this, tr(R.string.permission_failed), ex);
         }
     }
     void activate(Pet next) {
         pet = next;
         title.setText(next.info.optString("name", next.info.optString("id")));
         String author = next.info.optString("artist", "");
-        status.setText("轻点互动  ·  左右滑动摸头");
+        statusLabel = R.string.gesture_hint;
+        status.setText(tr(statusLabel));
         preferenceKey = "visible." + next.info.optString("id");
         int defaults = defaultParts();
         // Pre-0.7 preferences only recorded parts explicitly turned on.
@@ -209,20 +213,14 @@ public class Lab extends Activity {
         mask = getPreferences(0).getInt(preferenceKey, defaults | old);
         if (getPreferences(0).contains(oldKey))
             getPreferences(0).edit().putInt(preferenceKey, mask).remove(oldKey).apply();
-        card.bind(next.info, getPreferences(0), mask);
-        int n = next.info.optJSONArray("options").length();
-        parts.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
-        parts.setText("显示部件（" + n + "）");
-        int count = next.info.optJSONArray("library").length();
-        library.setText("选择角色（" + count + "）");
+        bindCharacterLabels();
         int added = next.info.optInt("added");
         if (added > 0) {
             int skipped = next.info.optInt("skipped"), missing = next.info.optInt("missing");
             int unknown = next.info.optInt("unknown") + next.info.optInt("dropped");
-            String msg = "已导入 " + added + " 个角色";
+            String msg = tr(R.string.imported, added);
             if (skipped + missing + unknown > 0) {
-                msg += "，跳过 " + skipped + " 个角色，缺少 " + missing + " 项资源，未识别或丢弃 "
-                    + unknown + " 个部件";
+                msg += "\n" + tr(R.string.skipped, skipped, missing, unknown);
                 StringBuilder details = new StringBuilder(msg);
                 JSONArray reasons = next.info.optJSONArray("skipReasons");
                 if (reasons != null) {
@@ -234,13 +232,16 @@ public class Lab extends Activity {
                             .append(row.optString(1));
                     }
                 }
-                Reports.report(this, "角色包部分导入成功", details.toString());
+                Reports.report(this, tr(R.string.partial), details.toString());
             } else {
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
             }
         }
         rebuild();
         toggle.setEnabled(true);
+        if (restoreOverlay && floating == null && Settings.canDrawOverlays(this))
+            togglePet();
+        restoreOverlay = false;
     }
     int defaultParts() {
         int flags = 0;
@@ -253,7 +254,7 @@ public class Lab extends Activity {
         return flags;
     }
     void applyParts(int flags) {
-        Reports.guard(this, "应用部件设置失败", () -> updateParts(flags));
+        Reports.guard(this, tr(R.string.parts_failed), () -> updateParts(flags));
     }
     void updateParts(int flags) {
         mask = flags;
@@ -261,6 +262,24 @@ public class Lab extends Activity {
         getPreferences(0).edit().putInt(preferenceKey, mask).apply();
         rebuild();
     }
+    String partName(JSONObject row) {
+        String custom = row.optString("name");
+        if (!custom.trim().isEmpty())
+            return custom;
+        if (row.has("slot"))
+            return tr(R.string.head_accessory, row.optInt("slot"));
+        switch (row.optString("kind")) {
+            case "floppy_ears": return tr(R.string.floppy_ears);
+            case "antennae": return tr(R.string.antennae);
+            case "ears": return tr(R.string.ears);
+            case "hair_tuft": return tr(R.string.hair_tuft);
+            case "tail": return tr(R.string.tail);
+            case "wings": return tr(R.string.wings);
+            case "prop": return tr(R.string.prop);
+            default: return tr(R.string.part);
+        }
+    }
+
     void showParts() {
         if (loading || pet == null)
             return;
@@ -270,19 +289,19 @@ public class Lab extends Activity {
         int[] flags = {mask};
         for (int i = 0; i < names.length; i++) {
             JSONObject row = list.optJSONObject(i);
-            names[i] = row.optString("name", "部件") + "  ·  " + row.optString("id");
+            names[i] = partName(row) + "  ·  " + row.optString("id");
             checked[i] = (mask & (1 << row.optInt("index"))) != 0;
         }
         new android.app.AlertDialog.Builder(this)
-            .setTitle("显示部件")
+            .setTitle(tr(R.string.parts))
             .setMultiChoiceItems(names, checked,
                 (d, i, on) -> {
                     int bit = 1 << list.optJSONObject(i).optInt("index");
                     flags[0] = on ? flags[0] | bit : flags[0] & ~bit;
                 })
-            .setNeutralButton("恢复默认", (d, i) -> applyParts(defaultParts()))
-            .setNegativeButton("取消", null)
-            .setPositiveButton("应用", (d, i) -> applyParts(flags[0]))
+            .setNeutralButton(tr(R.string.reset), (d, i) -> applyParts(defaultParts()))
+            .setNegativeButton(tr(R.string.cancel), null)
+            .setPositiveButton(tr(R.string.apply), (d, i) -> applyParts(flags[0]))
             .show();
     }
     void showLibrary() {
@@ -296,11 +315,11 @@ public class Lab extends Activity {
         scroll.addView(rows);
         SwipeRow.Group actions = new SwipeRow.Group();
         scroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> actions.close());
-        rows.addView(home.text("左滑角色可删除", 12, Home.MUTED, false));
+        rows.addView(home.text(tr(R.string.swipe_hint), 12, Home.MUTED, false));
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
-                                             .setTitle("选择角色")
+                                             .setTitle(tr(R.string.library))
                                              .setView(scroll)
-                                             .setNegativeButton("完成", null)
+                                             .setNegativeButton(tr(R.string.done), null)
                                              .create();
         for (int i = 0; i < entries.length(); i++) {
             JSONArray item = entries.optJSONArray(i);
@@ -312,11 +331,11 @@ public class Lab extends Activity {
             label.setPadding(dp(12), dp(10), dp(8), dp(10));
             label.setBackground(home.ripple(selected ? 0xffefedff : Color.TRANSPARENT, 14));
             TextView name = home.text(
-                display + (selected ? "   ·   当前" : ""), 16, selected ? Home.VIOLET : Home.INK, true);
+                display + (selected ? "   ·   " + tr(R.string.current) : ""), 16, selected ? Home.VIOLET : Home.INK, true);
             name.setSingleLine();
             label.addView(name);
-            String origin = getPreferences(0).getString("source." + id, "");
-            String detail = origin.isEmpty() ? (display.equals(id) ? "本地角色包" : id)
+            String origin = PackageCard.source(this, getPreferences(0), id);
+            String detail = origin.isEmpty() ? (display.equals(id) ? tr(R.string.local_pack) : id)
                                              : (display.equals(id) ? origin : origin + "  ·  " + id);
             TextView sub = home.text(detail, 12, Home.MUTED, false);
             sub.setSingleLine();
@@ -329,20 +348,20 @@ public class Lab extends Activity {
                 if (!selected)
                     load(null, index);
             });
-            Button remove = home.button("删除", false);
+            Button remove = home.button(tr(R.string.delete), false);
             remove.setTextColor(0xffaf334e);
             remove.setBackground(home.ripple(0xfffff1f3, 12));
-            remove.setContentDescription("删除角色 " + id);
+            remove.setContentDescription(tr(R.string.delete_hint, id));
             remove.setOnClickListener(v -> {
                 actions.close();
-                String after = entries.length() == 1 ? "删除后将恢复内置角色。"
-                                                     : (selected ? "删除后将切换到其他角色。" : "");
+                String after = entries.length() == 1 ? tr(R.string.restore_builtin)
+                                                     : (selected ? tr(R.string.switch_after) : "");
                 new android.app.AlertDialog.Builder(this)
-                    .setTitle("删除「" + display + "」？")
-                    .setMessage("仅删除应用中的这个角色和部件偏好，保留原始 .cvclk 文件。" + after
+                    .setTitle(tr(R.string.delete_title, display))
+                    .setMessage(tr(R.string.delete_text) + (after.isEmpty() ? "" : "\n" + after)
                         + "\n\n" + detail)
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("删除",
+                    .setNegativeButton(tr(R.string.cancel), null)
+                    .setPositiveButton(tr(R.string.delete),
                         (d, which) -> {
                             dialog.dismiss();
                             load(null, -1, id);
@@ -366,12 +385,13 @@ public class Lab extends Activity {
             return;
         loading = true;
         pick.setEnabled(false);
-        status.setText(deleteId == null ? "正在加载角色…" : "正在删除角色…");
+        languageButton.setEnabled(false);
+        statusLabel = deleteId == null ? R.string.loading_pet : R.string.deleting;
+        status.setText(tr(statusLabel));
         new Thread(() -> {
-            String step = deleteId != null ? "删除角色"
-                : choice == -2             ? "导入角色包"
-                : choice == -1             ? "恢复角色"
-                                           : "切换角色";
+            int step = deleteId != null ? R.string.delete_failed
+                : choice == -2 ? R.string.import_failed
+                : choice == -1 ? R.string.restore_failed : R.string.switch_failed;
             File input = null;
             try {
                 File dir = getNoBackupFilesDir();
@@ -381,11 +401,12 @@ public class Lab extends Activity {
                         deleteId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     if (result != 1)
                         throw Motion.failure("Store.remove", result);
-                    step = "角色已删除，切换角色";
+                    step = R.string.after_failed;
                     getPreferences(0)
                         .edit()
                         .remove("visible." + deleteId)
                         .remove("source." + deleteId)
+                        .remove("builtin." + deleteId)
                         .remove("count." + deleteId)
                         .apply();
                 }
@@ -394,16 +415,16 @@ public class Lab extends Activity {
                     try (InputStream in = getContentResolver().openInputStream(uri);
                         OutputStream out = new FileOutputStream(input)) {
                         if (in == null)
-                            throw new IOException("文件提供程序未返回可读数据");
+                            throw new IOException(tr(R.string.unreadable));
                         byte[] buf = new byte[32768];
                         int n, total = 0;
                         while ((n = in.read(buf)) != -1) {
                             if ((total += n) > 32 * 1024 * 1024)
-                                throw new IOException("角色包超过 32 MiB 上限");
+                                throw new IOException(tr(R.string.too_large));
                             out.write(buf, 0, n);
                         }
                         if (total == 0)
-                            throw new IOException("角色包为空（0 字节）");
+                            throw new IOException(tr(R.string.empty_pack));
                     }
                 }
                 String filename = PackageCard.displayName(getContentResolver(), uri);
@@ -413,25 +434,35 @@ public class Lab extends Activity {
                 PackageCard.remember(getPreferences(0), next.info, filename);
                 runOnUiThread(() -> {
                     if (!isDestroyed() && !isFinishing()) {
-                        Reports.guard(this, "显示角色失败", () -> activate(next));
+                        Reports.guard(this, tr(R.string.display_failed), () -> activate(next));
                         if (deleteId != null)
-                            Toast.makeText(this, "角色已删除", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, tr(R.string.deleted), Toast.LENGTH_SHORT).show();
                     }
                 });
             } catch (Exception | LinkageError e) {
-                String title = step + "失败";
-                Reports.error(this, title, e);
+                int failure = step;
+                Reports.error(this, tr(failure), e);
                 runOnUiThread(() -> {
-                    if (!isDestroyed())
-                        status.setText(pet == null ? title : "轻点互动  ·  左右滑动摸头");
+                    if (isDestroyed())
+                        return;
+                    statusLabel = pet == null ? failure : R.string.gesture_hint;
+                    status.setText(tr(statusLabel));
+                    if (pet == null)
+                        title.setText(tr(R.string.no_character));
                 });
             } finally {
                 if (input != null && input.exists() && !input.delete())
-                    Reports.report(this, "清理临时文件失败", "无法删除本次导入的临时副本。");
+                    Reports.report(this, tr(R.string.cleanup_failed), tr(R.string.cleanup_reason));
                 runOnUiThread(() -> {
                     loading = false;
                     library.setEnabled(pet != null);
                     pick.setEnabled(true);
+                    languageButton.setEnabled(true);
+                    if (pendingOpen != null && !isDestroyed() && !isFinishing()) {
+                        Uri nextUri = pendingOpen;
+                        pendingOpen = null;
+                        load(nextUri, -2);
+                    }
                 });
             }
         }, "CharacterIO").start();
@@ -450,27 +481,111 @@ public class Lab extends Activity {
         super.onActivityResult(request, result, data);
         if (request == 42 && result == RESULT_OK) {
             if (data == null || data.getData() == null)
-                Reports.report(this, "导入角色包失败", "文件选择器没有返回文件地址。");
+                Reports.report(this, tr(R.string.import_failed), tr(R.string.missing_uri));
             else
                 load(data.getData(), -2);
         }
     }
+    private boolean openPackage(Intent intent) {
+        if (!Intent.ACTION_VIEW.equals(intent.getAction())
+            || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0)
+            return false;
+        Uri uri = intent.getData();
+        String name = uri == null ? null : uri.getLastPathSegment();
+        if (name == null || !"content".equals(uri.getScheme())
+            || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".cvclk")) {
+            Reports.report(this, tr(R.string.import_failed), tr(R.string.invalid_uri));
+            return false;
+        }
+        if (!loading)
+            load(uri, -2);
+        else if (pendingOpen == null)
+            pendingOpen = uri;
+        else
+            Reports.report(this, tr(R.string.import_failed), tr(R.string.busy));
+        return true;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openPackage(intent);
+    }
+
+    private Language language;
+    private volatile android.content.res.Resources strings;
+
+    String tr(int id, Object... args) {
+        return args.length == 0 ? strings.getString(id) : strings.getString(id, args);
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if (home != null)
+            refreshLanguage(language.current(this));
+    }
+
+    void updateLanguageButton() {
+        String next = language.nextName();
+        languageButton.setText(next);
+        languageButton.setContentDescription(tr(R.string.switch_language, next));
+    }
+
+    void cycleLanguage() {
+        refreshLanguage(language.advance());
+    }
+
+    private void refreshLanguage(android.content.res.Resources next) {
+        if (next == strings)
+            return;
+        strings = next;
+        home.refreshLabels();
+        toggle.setText(tr(floating == null ? R.string.show_pet : R.string.hide_pet));
+        status.setText(tr(statusLabel));
+        if (pet != null) {
+            bindCharacterLabels();
+        } else {
+            title.setText(tr(loading ? R.string.loading : R.string.no_character));
+            library.setText(tr(R.string.library));
+        }
+    }
+
+    private void bindCharacterLabels() {
+        card.bind(pet.info, getPreferences(0), mask);
+        int n = pet.info.optJSONArray("options").length();
+        parts.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
+        parts.setText(tr(R.string.parts_count, n));
+        library.setText(tr(R.string.library_count, pet.info.optJSONArray("library").length()));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        out.putBoolean("overlay", floating != null || restoreOverlay);
+        super.onSaveInstanceState(out);
+    }
+
+    @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
+        restoreOverlay = b != null && b.getBoolean("overlay");
+        language = new Language(this);
+        strings = language.current(this);
         fx = getPreferences(0).getInt("petX", dp(16));
         fy = getPreferences(0).getInt("petY", dp(120));
         home = new Home(this);
         home.build();
-        library.setOnClickListener(v -> Reports.guard(this, "打开角色列表失败", this::showLibrary));
-        parts.setOnClickListener(v -> Reports.guard(this, "打开部件列表失败", this::showParts));
+        library.setOnClickListener(v -> Reports.guard(this, tr(R.string.library_failed), this::showLibrary));
+        parts.setOnClickListener(v -> Reports.guard(this, tr(R.string.show_parts_failed), this::showParts));
         toggle.setOnClickListener(v -> togglePet());
         pick.setOnClickListener(v
-            -> Reports.guard(this, "打开文件选择器失败",
+            -> Reports.guard(this, tr(R.string.picker_failed),
                 ()
                     -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                                                   .setType("*/*")
                                                   .addCategory(Intent.CATEGORY_OPENABLE),
                         42)));
-        load(null, -1);
+        if (b != null || !openPackage(getIntent()))
+            load(null, -1);
     }
 }

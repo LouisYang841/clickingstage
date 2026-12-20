@@ -1,31 +1,38 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the ARM64 APK with the pinned upstream submodule.
-# The signing key is the same one the published releases use; it comes from the
-# DEBUG_JKS_BASE64 secret so an automated build can replace a released asset
-# without breaking installs that are already on a device.
+# Branch builds are artifacts. Publish only on version tags or an explicit main dispatch.
 name: build
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the manifest version as a new release from main
+        type: boolean
+        default: false
   push:
     branches: [main]
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: build-${{ github.ref }}-${{ inputs.publish || false }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' && !inputs.publish }}
 
 jobs:
   apk:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.inspect.outputs.tag }}
+      sha256: ${{ steps.inspect.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
-      - uses: actions/setup-java@v4
+          persist-credentials: false
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -65,21 +72,70 @@ jobs:
           KS_PASS: ${{ secrets.DEBUG_JKS_PASSWORD }}
           KS_ALIAS: ${{ secrets.DEBUG_JKS_ALIAS }}
         run: sh scripts/build.sh
-      - name: Name and inspect the APK
+      - name: Verify release version and signature
+        id: inspect
         run: |
-          set -eu
+          set -euo pipefail
           v=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml)
+          [[ "$v" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$v" ]]; then
+            echo "::error::Tag does not match Android version $v"
+            exit 1
+          fi
           name="clickingstage-$v-arm64.apk"
           cp build/clickingstage-arm64-debug.apk "$name"
-          echo "APK_NAME=$name" >> "$GITHUB_ENV"
-          apksigner verify --print-certs "$name" | sed -n '1,4p'
-          sha256sum "$name"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$name" > build/certs.txt
+          grep -F 'certificate SHA-256 digest: 9bfce198b8568f5b4c1731619b706599a30a50c9dbe22627036ee95d4a227268' build/certs.txt
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$name" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: clickingstage-apk
           path: clickingstage-*-arm64.apk
-      - name: Replace the APK on the matching release
-        if: startsWith(github.ref, 'refs/tags/v')
+          if-no-files-found: error
+
+  release:
+    needs: apk
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: clickingstage-apk
+          path: dist
+      - name: Publish the verified APK
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" "$APK_NAME" --clobber --repo "$GITHUB_REPOSITORY"
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.apk.outputs.tag }}
+          SHA256: ${{ needs.apk.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          apk="dist/clickingstage-${TAG#v}-arm64.apk"
+          printf '%s  %s\n' "$SHA256" "$apk" | sha256sum -c -
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Refusing to overwrite it."
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == branch ]] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag $TAG already exists. Use its original workflow run."
+            exit 1
+          fi
+          notes="$RUNNER_TEMP/notes.md"
+          if [[ -f ".github/releases/$TAG.md" ]]; then
+            cat ".github/releases/$TAG.md" > "$notes"
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" --jq .body > "$notes"
+          fi
+          printf '\n[GitHub Actions](%s/%s/actions/runs/%s) · [Source](%s/%s/tree/%s)\n\nAPK SHA-256 `%s`\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$SHA256" >> "$notes"
+          gh release create "$TAG" "$apk" --target "$GITHUB_SHA" \
+            --title "clickingStage $TAG" --notes-file "$notes"

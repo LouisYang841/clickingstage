@@ -40,8 +40,8 @@ fi
 mkdir -p "$work/assets"
 cp LICENSE "$work/assets/GPL.txt"
 cp upstream/clickling/crates/app/assets/sproutling/LICENSE.md "$work/assets/Sproutling.md"
-aapt package -f -S android/res -A "$work/assets" -M android/AndroidManifest.xml -I "$ANDROID_JAR" -F "$work/base.apk"
-javac --release 8 -Xlint:-options -cp "$ANDROID_JAR" -d "$work/classes" android/java/*.java
+aapt package -f -S android/res -A "$work/assets" -M android/AndroidManifest.xml -I "$ANDROID_JAR" -F "$work/base.apk" -J "$work" -m
+javac --release 8 -Xlint:-options -cp "$ANDROID_JAR" -d "$work/classes" "$work/local/whalelab/R.java" android/java/*.java
 d8 --min-api 29 --lib "$ANDROID_JAR" --output "$work" "$work"/classes/local/whalelab/*.class
 (cd "$work" && aapt add base.apk classes.dex lib/arm64-v8a/libmotion.so)
 zipalign -f 4 "$work/base.apk" "$work/aligned.apk"

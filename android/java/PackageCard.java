@@ -14,12 +14,12 @@ import org.json.*;
 
 // Keep document metadata separate from Clickling's character files.
 final class PackageCard extends LinearLayout {
-    private final TextView file, credit, stats;
-    private final Activity host;
+    private final TextView heading, file, credit, stats;
+    private final Lab host;
     private JSONObject info;
     private String source, count, artist, name;
 
-    PackageCard(Activity activity) {
+    PackageCard(Lab activity) {
         super(activity);
         host = activity;
         setOrientation(VERTICAL);
@@ -30,8 +30,8 @@ final class PackageCard extends LinearLayout {
         bg.setStroke(dp(1), 0xffeeeeff);
         setBackground(bg);
         setVisibility(GONE);
-        TextView heading = line(14, 0xff6253d5);
-        heading.setText("角色包详情   ›");
+        heading = line(14, 0xff6253d5);
+        heading.setText(host.tr(R.string.details));
         file = line(19, 0xff252541);
         file.setTypeface(Typeface.DEFAULT_BOLD);
         credit = line(14, 0xff444469);
@@ -71,57 +71,58 @@ final class PackageCard extends LinearLayout {
         SharedPreferences.Editor change = prefs.edit();
         for (int i = 0; i < n; i++) {
             String id = builtin ? meta.optString("id") : ids.optString(i);
-            change.putString("source." + id, builtin ? "内置角色" : filename);
+            change.putString("source." + id, builtin ? null : filename);
+            change.putBoolean("builtin." + id, builtin);
             change.putInt("count." + id, n + meta.optInt("skipped"));
         }
         change.apply();
     }
+    static String source(Lab context, SharedPreferences prefs, String id) {
+        String file = prefs.getString("source." + id, "");
+        // Older builds stored the Chinese label instead of a flag.
+        return prefs.getBoolean("builtin." + id, file.equals("内置角色"))
+            ? context.tr(R.string.builtin) : file;
+    }
     void bind(JSONObject meta, SharedPreferences prefs, int mask) {
+        heading.setText(host.tr(R.string.details));
         info = meta;
         String id = meta.optString("id");
-        source = prefs.getString("source." + id, "");
+        source = source(host, prefs, id);
+        boolean missing = source.isEmpty();
         if (source.isEmpty())
-            source = "本地角色包（未记录文件名）";
+            source = host.tr(R.string.no_filename);
         int n = prefs.getInt("count." + id, 0);
-        count = n == 0 ? "未记录" : String.valueOf(n);
+        count = n == 0 ? host.tr(R.string.unknown) : String.valueOf(n);
         artist = meta.optString("artist", "").trim();
         if (artist.isEmpty())
-            artist = "未署名";
+            artist = host.tr(R.string.uncredited);
         name = meta.optString("name", "").trim();
         if (name.isEmpty())
             name = id;
-        file.setText(source.startsWith("本地角色包（") ? name : source);
-        credit.setText("作者  " + artist);
+        file.setText(missing ? name : source);
+        credit.setText(host.tr(R.string.artist, artist));
         JSONArray list = meta.optJSONArray("options");
         int enabled = 0;
         for (int i = 0; i < list.length(); i++)
             if ((mask & (1 << list.optJSONObject(i).optInt("index"))) != 0)
                 enabled++;
-        stats.setText((n == 0 ? "" : "包内 " + n + " 个角色    ·    ") + "部件 " + enabled + "/"
-            + list.length() + "    ·    姿势图 " + meta.optInt("poses") + " 张");
+        stats.setMaxLines(2);
+        stats.setText((n == 0 ? "" : host.tr(R.string.pack_count, n) + "  ·  ")
+            + host.tr(R.string.stats, enabled, list.length(), meta.optInt("poses")));
         setVisibility(VISIBLE);
     }
     private void details() {
-        StringBuilder text = new StringBuilder(source)
-                                 .append("\n\n当前角色    ")
-                                 .append(name)
-                                 .append("\n作者    ")
-                                 .append(artist)
-                                 .append("\n包内角色数    ")
-                                 .append(count)
-                                 .append("\n可切换部件    ")
-                                 .append(info.optJSONArray("options").length())
-                                 .append("\n点击台词    ")
-                                 .append(info.optInt("lines"))
-                                 .append(" 条");
+        StringBuilder text = new StringBuilder(source).append("\n\n")
+            .append(host.tr(R.string.metadata, name, artist, count,
+                info.optJSONArray("options").length(), info.optInt("lines")));
         if (info.optBoolean("locked"))
-            text.append("\n角色已锁定");
+            text.append("\n" + host.tr(R.string.locked));
         else if (info.optBoolean("protected"))
-            text.append("\n角色已受保护");
+            text.append("\n" + host.tr(R.string.protected_pet));
         JSONObject a = info.optJSONObject("author");
         if (a != null) {
             String[] keys = {"link", "memo", "stream", "edit", "redistribute", "credit", "warnEtc"};
-            String[] labels = {"作者链接", "说明", "直播", "编辑", "再分发", "署名", "注意事项"};
+            String[] labels = {host.tr(R.string.author_link), host.tr(R.string.description), host.tr(R.string.streaming), host.tr(R.string.editing), host.tr(R.string.sharing), host.tr(R.string.attribution), host.tr(R.string.notes)};
             for (int i = 0; i < keys.length; i++) {
                 String value = a.optString(keys[i], "").trim();
                 if (!value.isEmpty())
@@ -129,9 +130,9 @@ final class PackageCard extends LinearLayout {
             }
         }
         new AlertDialog.Builder(host)
-            .setTitle("角色包信息")
+            .setTitle(host.tr(R.string.pack_info))
             .setMessage(text)
-            .setPositiveButton("关闭", null)
+            .setPositiveButton(host.tr(R.string.close), null)
             .show();
     }
 }

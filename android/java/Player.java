@@ -2,7 +2,6 @@
 package local.whalelab;
 import static android.opengl.EGL14.*;
 
-import android.content.Context;
 import android.graphics.SurfaceTexture;
 import android.opengl.*;
 import android.os.*;
@@ -10,6 +9,7 @@ import android.view.*;
 import android.widget.*;
 import java.nio.charset.StandardCharsets;
 final class Player extends FrameLayout implements TextureView.SurfaceTextureListener {
+    final Lab host;
     final TextureView screen;
     final boolean overlay;
     final TextView speech;
@@ -48,10 +48,11 @@ final class Player extends FrameLayout implements TextureView.SurfaceTextureList
         if (h != null)
             h.post(()
                        -> Reports.guard(
-                           getContext(), "角色互动失败", () -> Motion.event(this, code, x, y)));
+                           getContext(), host.tr(R.string.interact_failed), () -> Motion.event(this, code, x, y)));
     }
-    Player(Context ctx, int flags, int duration, int basePixels, boolean overlay) {
+    Player(Lab ctx, int flags, int duration, int basePixels, boolean overlay) {
         super(ctx);
+        host = ctx;
         this.overlay = overlay;
         mask = flags;
         ms = Math.min(10000, Math.max(500, duration));
@@ -100,11 +101,11 @@ final class Player extends FrameLayout implements TextureView.SurfaceTextureList
         void fail(Throwable problem) {
             if (detached)
                 return;
-            Reports.error(getContext(), overlay ? "悬浮窗渲染失败" : "角色预览失败", problem);
+            Reports.error(getContext(), overlay ? host.tr(R.string.render_failed) : host.tr(R.string.preview_failed), problem);
             post(() -> {
                 if (session != this)
                     return;
-                speech.setText("渲染失败，请重新加载角色");
+                speech.setText(host.tr(R.string.reload));
                 speech.setVisibility(VISIBLE);
             });
         }

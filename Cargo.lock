@@ -118,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "clickingstage"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "clickling-core",
  "glow",
