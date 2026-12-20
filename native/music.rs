@@ -18,6 +18,7 @@ struct Analyzer {
     last_frame: Option<u64>,
     tracker: tempo::Tempo,
     rises: VecDeque<f32>,
+    bass_history: VecDeque<f32>,
 }
 
 impl Analyzer {
@@ -28,7 +29,7 @@ impl Analyzer {
         Self {
             rate, window, real: vec![0.; n], imag: vec![0.; n], previous: vec![0.; n/2],
             level: 0., last_sound: -10., last_frame: None, tracker: tempo::Tempo::default(),
-            rises: VecDeque::with_capacity(64),
+            rises: VecDeque::with_capacity(64), bass_history: VecDeque::with_capacity(8),
         }
     }
 
@@ -39,6 +40,21 @@ impl Analyzer {
         let bass = (b[0] + 0.75 * b[1] - 0.09 * rms).max(0.);
         let mid = 0.23 * b[2] + 0.12 * b[3];
         let high = 0.05 * (b[4] + b[5]);
+        // A quiet kick under loud broadband sound can rise over several
+        // frames. Compare bass magnitude with its preceding 128 ms instead
+        // of requiring the entire transient to land inside one 16 ms hop.
+        let bin_hz = self.rate as f32 / self.real.len() as f32;
+        let low = (30. / bin_hz).ceil() as usize;
+        let end = (125. / bin_hz).ceil() as usize;
+        let magnitude = self.previous[low..end].iter().sum::<f32>();
+        let noise = 0.045 * rms * (end - low) as f32 / 2.
+            * (1024. / self.real.len() as f32).sqrt();
+        let energy = (magnitude - noise).max(0.) / self.level;
+        let baseline = self.bass_history.iter().sum::<f32>()
+            / self.bass_history.len().max(1) as f32;
+        let kick = (energy - baseline).max(0.);
+        if self.bass_history.len() == 8 { self.bass_history.pop_front(); }
+        self.bass_history.push_back(energy);
         let rise = (bass + mid + high) / self.level;
         let n = self.rises.len().max(1) as f32;
         let mean = self.rises.iter().sum::<f32>() / n;
@@ -47,7 +63,9 @@ impl Analyzer {
         if self.rises.len() == 64 { self.rises.pop_front(); }
         self.rises.push_back(rise);
         if self.rises.len() < 2 { return None; }
-        if rms < 0.004 || rise < threshold.max(0.03) { return None; }
+        let low_attack = kick > 0.058 - 0.003 * sense as f32 && rise > 0.005;
+        if rms < 0.004 || (!low_attack && rise < threshold.max(0.03)) { return None; }
+        let rise = rise.max(kick);
         let contrast = (rise / threshold.max(0.03)).min(4.);
         let weight = (rise * 2. + 0.14 * contrast).clamp(0.15, 1.);
         let loudness = (rms / 0.24).min(1.).sqrt();
@@ -77,11 +95,12 @@ impl Analyzer {
         let quiet = rms < 0.004;
         if !quiet {
             self.last_sound = t;
-        } else if t - self.last_sound > 0.55 {
+        } else if t - self.last_sound > self.tracker.silence_limit() {
             if t - self.last_sound > 1.28 && !self.rises.is_empty() {
                 self.tracker = tempo::Tempo::default();
                 self.previous.fill(0.);
                 self.rises.clear();
+                self.bass_history.clear();
                 self.level = 0.;
             }
             return 0;
@@ -155,6 +174,31 @@ mod tests {
         assert!(pulses[0].len() >= 5 && pulses[1].len() >= 5);
         let delay = (pulses[1][0] - pulses[0][0]).rem_euclid(0.5);
         assert!((delay - 0.16).abs() < 0.045, "observed {delay} seconds");
+    }
+
+    #[test]
+    fn loud_kicks_have_more_motion_than_quiet_kicks() {
+        let mut a = Analyzer::new(1024, 48000);
+        let mut wave = [128u8; 1024];
+        let mut sums = [0.; 2];
+        let mut counts = [0; 2];
+        for tick in 0..1000 {
+            let idx = tick / 500;
+            for (i, x) in wave.iter_mut().enumerate() {
+                let phase = (tick as f64 * HOP + i as f64 / 48000.) % 0.5;
+                let tone = (-28. * phase).exp() * (std::f64::consts::TAU * 65. * phase).sin();
+                *x = (128. + [15., 110.][idx] * tone).round() as u8;
+            }
+            let mut beat = [0.; 2];
+            let status = a.push(&wave, tick as u64, 6, 0, &mut beat);
+            if tick % 500 >= 250 && beat[0] > 0. {
+                assert!((status - 120).abs() <= 2);
+                sums[idx] += beat[0];
+                counts[idx] += 1;
+            }
+        }
+        assert!(counts.iter().all(|&n| n >= 6));
+        assert!(sums[1] / counts[1] as f32 > 1.2 * sums[0] / counts[0] as f32);
     }
 
     #[test]

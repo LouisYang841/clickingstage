@@ -64,6 +64,11 @@ impl Tempo {
         best
     }
 
+    pub(super) fn silence_limit(&self) -> f64 {
+        // Don't switch to "waiting" between sparse kicks on slow tracks.
+        (self.grid.period + 0.08).max(0.55)
+    }
+
     pub(super) fn confidence(&self) -> f32 { self.grid.score as f32 }
 
     pub(super) fn push(&mut self, t: f64, onset: Option<(f64, f32)>, offset: i32,
@@ -103,6 +108,22 @@ impl Tempo {
             }
         }
         if attack.is_some() {
+            // Four consecutive intervals at a different speed are stronger
+            // evidence of a cut than an accidental alignment with the old grid.
+            if p > 0. && self.hits.len() >= 5 {
+                let start = self.hits.len() - 5;
+                let span = t - self.hits[start].time;
+                let step = span / 4.;
+                if (0.268..=1.21).contains(&step) && (step - p).abs() > 0.09*p
+                    && (1..4).all(|i| {
+                        let expected = self.hits[start].time + i as f64 * step;
+                        (self.hits[start+i].time - expected).abs() < 0.032
+                    }) {
+                    self.hits.drain(..start);
+                    self.grid = Grid::default();
+                    self.recent_gap = step;
+                }
+            }
             let next = self.fit();
             let following = self.grid.period > 0.
                 && (next.period - self.grid.period).abs() < 0.05 * self.grid.period;
