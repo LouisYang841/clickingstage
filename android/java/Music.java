@@ -2,6 +2,9 @@
 package local.whalelab;
 
 import android.Manifest;
+import android.content.Intent;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.audiofx.Visualizer;
@@ -14,7 +17,11 @@ import android.view.View;
 import android.widget.*;
 
 final class Music {
-    static final int REQUEST = 63;
+    static final int REQUEST = 63, SHARE = 64;
+    private boolean playback, waiting;
+    private Intent consent;
+    private PlaybackService.Request request;
+    private final Button pcmButton, visualizerButton;
     private final Lab host;
     private final Home home;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -49,8 +56,17 @@ final class Music {
         toggle.setGravity(Gravity.CENTER_VERTICAL);
         toggle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
         home.add(panel, toggle, 48, 0);
+        playback = prefs.getBoolean("playbackCapture", true);
+        LinearLayout modes = home.box(false);
+        home.add(panel, modes, 40, 0);
+        pcmButton = home.button("", true);
+        visualizerButton = home.button("Visualizer", false);
+        home.flex(modes, pcmButton, 0);
+        home.flex(modes, visualizerButton, 6);
+        pcmButton.setOnClickListener(v -> mode(true));
+        visualizerButton.setOnClickListener(v -> mode(false));
         status = home.text("", 13, Home.MUTED, false);
-        home.add(panel, status, -2, 0);
+        home.add(panel, status, -2, 8);
         controls = home.box(true);
         home.add(panel, controls, -2, 6);
         wave = new Waveform(home);
@@ -64,6 +80,15 @@ final class Music {
                 toggle.setChecked(false);
                 host.requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, REQUEST);
                 return;
+            }
+            if (checked && playback) {
+                waiting = true;
+                try {
+                    host.startActivityForResult(host.getSystemService(MediaProjectionManager.class)
+                        .createScreenCaptureIntent(), SHARE);
+                } catch (RuntimeException ex) {
+                    failed(ex);
+                }
             }
             sync();
         });
@@ -90,7 +115,25 @@ final class Music {
         listener.onProgressChanged(bar, bar.getProgress(), false);
     }
 
+    private void mode(boolean pcm) {
+        if (pcm == playback) return;
+        toggle.setChecked(false);
+        playback = pcm;
+        prefs.edit().putBoolean("playbackCapture", pcm).apply();
+        refresh();
+    }
+
+    private void style(Button button, boolean selected) {
+        button.setSelected(selected);
+        button.setTextColor(selected ? android.graphics.Color.WHITE : Home.VIOLET);
+        button.setBackground(home.ripple(selected ? Home.VIOLET : 0xffebe9ff, 15));
+    }
+
     void refresh() {
+        pcmButton.setText(host.tr(R.string.playback_mode));
+        style(pcmButton, playback);
+        style(visualizerButton, !playback);
+        wave.setClickable(!playback);
         toggle.setText("♫  " + host.tr(R.string.music));
         controls.setVisibility(toggle.isChecked() ? View.VISIBLE : View.GONE);
         for (int i = 0; i < labels.length; i++) {
@@ -102,11 +145,12 @@ final class Music {
 
     private void showStatus() {
         boolean active = capture != null;
-        wave.setContentDescription(host.tr(R.string.music_session));
+        wave.setContentDescription(host.tr(playback ? R.string.playback_wave : R.string.music_session));
         status.setTextColor(active ? Home.VIOLET : Home.MUTED);
-        status.setText(!toggle.isChecked() ? host.tr(R.string.music_hint)
+        status.setText(!toggle.isChecked() ? host.tr(playback ? R.string.playback_hint : R.string.music_hint)
+            : playback && !active ? host.tr(R.string.playback_starting)
             : !active ? host.tr(R.string.music_paused)
-            : noSignal ? host.tr(R.string.music_flat)
+            : noSignal ? host.tr(playback ? R.string.playback_flat : R.string.music_flat)
             : bpm > 0 ? host.tr(R.string.music_bpm, bpm)
             : host.tr(bpm == 0 ? R.string.music_wait : R.string.music_listening));
     }
@@ -137,6 +181,36 @@ final class Music {
             }).show();
     }
 
+    String label(int id) { return host.tr(id); }
+
+    void shareResult(int result, Intent data) {
+        if (!waiting) return;
+        waiting = false;
+        if (result != android.app.Activity.RESULT_OK || data == null) {
+            toggle.setChecked(false);
+            return;
+        }
+        consent = data;
+        sync();
+    }
+
+    void ready(PlaybackService.Request token, MediaProjection projection) {
+        if (token != request) return;
+        bpm = 0;
+        capture = new Capture(0, projection);
+        capture.start();
+        showStatus();
+    }
+
+    void ended(PlaybackService.Request token) {
+        if (token == request) toggle.setChecked(false);
+    }
+
+    void failed(Throwable ex) {
+        toggle.setChecked(false);
+        Reports.error(host, host.tr(R.string.music_error), ex);
+    }
+
     private boolean allowed() {
         return host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
@@ -159,12 +233,25 @@ final class Music {
             toggle.setChecked(false);
             return;
         }
-        sessions.listen(toggle.isChecked());
+        sessions.listen(toggle.isChecked() && !playback);
+        if (playback && toggle.isChecked()) {
+            if (consent != null && visible) {
+                request = new PlaybackService.Request(this, consent);
+                consent = null;
+                try { request.start(host); }
+                catch (RuntimeException ex) { failed(ex); }
+            } else if (request != null && !visible && host.floating == null) {
+                toggle.setChecked(false);
+                return;
+            }
+            refresh();
+            return;
+        }
         if (!toggle.isChecked()) source = 0;
         if (toggle.isChecked() && (visible || host.floating != null)) {
             if (capture == null) {
                 bpm = 0;
-                capture = new Capture(source);
+                capture = new Capture(source, null);
                 capture.start();
             }
         } else {
@@ -181,12 +268,18 @@ final class Music {
     }
 
     private void stop() {
+        waiting = false;
+        consent = null;
         Capture old = capture;
         capture = null;
         wave.clear();
         noSignal = false;
         if (old != null)
             old.quit();
+        if (request != null) {
+            request.cancel();
+            request = null;
+        }
     }
 
     // Poll snapshots on one worker, independent of either GL surface's frame rate.
@@ -203,9 +296,12 @@ final class Music {
         private int rate, lastStatus = Integer.MIN_VALUE;
 
         private final int session;
-        Capture(int session) {
+        private final MediaProjection projection;
+        private PlaybackInput input;
+        Capture(int session, MediaProjection projection) {
             super("clickingStage-music");
             this.session = session;
+            this.projection = projection;
         }
 
         @Override public void run() {
@@ -218,6 +314,7 @@ final class Music {
                     Reports.error(host, host.tr(R.string.music_error), error);
                 });
             } finally {
+                if (input != null) input.close();
                 if (visualizer != null)
                     visualizer.release();
             }
@@ -232,6 +329,15 @@ final class Music {
             handler = new Handler(Looper.myLooper());
             if (capture != this) {
                 quit();
+                return;
+            }
+            if (projection != null) {
+                input = new PlaybackInput(projection);
+                samples = new byte[1024];
+                java.util.Arrays.fill(samples, (byte)128);
+                rate = PlaybackInput.RATE;
+                input.start();
+                handler.post(sample);
                 return;
             }
             visualizer = new Visualizer(session);
@@ -283,12 +389,21 @@ final class Music {
         private void poll() {
             if (capture != this) return;
             long tick = SystemClock.uptimeMillis() / 16;
+            if (input != null) {
+                if (!input.read(samples)) {
+                    handler.postDelayed(sample, 4);
+                    return;
+                }
+                // Timestamp contiguous PCM by frames, independent of scheduler jitter.
+                if (lastTick >= 0 && tick - lastTick < 12) tick = lastTick + 1;
+            } else if (tick != lastTick) {
+                check(visualizer.getWaveForm(samples), "getWaveForm");
+            }
             if (tick != lastTick) {
                 lastTick = tick;
-                check(visualizer.getWaveForm(samples), "getWaveForm");
                 int detected = Motion.analyze(samples, rate, tick, sensitivity, offset, beat);
                 if (detected < -1)
-                    throw new IllegalStateException("Unsupported Visualizer format: " + rate + " Hz, " + samples.length);
+                    throw new IllegalStateException("Unsupported audio format: " + rate + " Hz, " + samples.length);
                 float strength = beat[0], interval = beat[1];
                 boolean wasMissing = missing;
                 meter(tick, strength > 0);
@@ -312,7 +427,8 @@ final class Music {
                     });
                 }
             }
-            handler.postAtTime(sample, (tick + 1) * 16);
+            if (input != null) handler.post(sample);
+            else handler.postAtTime(sample, (tick + 1) * 16);
         }
     }
 }

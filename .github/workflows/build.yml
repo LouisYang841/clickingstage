@@ -59,6 +59,10 @@ jobs:
             "$sdkmanager" "ndk;$NDK_VERSION" > /dev/null
           fi
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Test PCM conversion and window overlap
+        run: |
+          javac --release 8 -d "$RUNNER_TEMP" android/java/PcmWindow.java tests/PcmWindowTest.java
+          java -ea -cp "$RUNNER_TEMP" local.whalelab.PcmWindowTest
       - name: Test beat detection and silence
         run: |
           node scripts/prepare.cjs

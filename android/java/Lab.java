@@ -503,6 +503,10 @@ public class Lab extends Activity {
     }
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == Music.SHARE) {
+            music.shareResult(result, data);
+            return;
+        }
         if (request == 42 && result == RESULT_OK) {
             if (data == null || data.getData() == null)
                 Reports.report(this, tr(R.string.import_failed), tr(R.string.missing_uri));

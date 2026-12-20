@@ -121,4 +121,11 @@
     <string name="beat_offset">节拍偏移</string>
     <string name="music_denied">音乐律动需要录音权限，可在应用权限设置中开启。</string>
     <string name="music_error">音乐律动不可用，请检查权限或设备支持</string>
+    <string name="playback_mode">播放音频</string>
+    <string name="playback_hint">系统会请求录音和屏幕共享权限。仅实时分析允许采集的播放音频，不采集屏幕或麦克风，不保存音频。</string>
+    <string name="playback_starting">等待共享授权或启动音频采集…</string>
+    <string name="playback_flat">正在播放，但未收到音频。播放器可能限制内部音频采集，请尝试其他播放器或本地音乐。</string>
+    <string name="playback_wave">音频波形与重音标记</string>
+    <string name="playback_active">正在分析设备播放的音频</string>
+    <string name="playback_stop">停止律动</string>
 </resources>

@@ -121,4 +121,11 @@
     <string name="beat_offset">Beat offset</string>
     <string name="music_denied">Allow audio recording in app settings to use Music sync.</string>
     <string name="music_error">Music sync unavailable. Check permissions and device support.</string>
+    <string name="playback_mode">Playback audio</string>
+    <string name="playback_hint">Android asks for recording and screen sharing access. Only permitted playback audio is analyzed live. No screen or microphone capture. No audio is saved.</string>
+    <string name="playback_starting">Waiting for approval or starting audio capture…</string>
+    <string name="playback_flat">No audio received during playback. The player may block capture. Try another player or local music.</string>
+    <string name="playback_wave">Playback waveform and beat markers</string>
+    <string name="playback_active">Analyzing playback audio</string>
+    <string name="playback_stop">Stop sync</string>
 </resources>
