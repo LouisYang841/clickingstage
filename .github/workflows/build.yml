@@ -38,10 +38,18 @@ jobs:
           NDK_VERSION: 27.2.12479018
         run: |
           set -eu
-          sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          sdkmanager=${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager
+          if [ ! -x "$sdkmanager" ]; then
+            sdkmanager=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}" -path '*/bin/sdkmanager' | head -1)
+          fi
+          if [ -z "$sdkmanager" ]; then
+            echo "no sdkmanager under $ANDROID_HOME" >&2
+            exit 1
+          fi
+          "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
           if [ ! -d "$ANDROID_HOME/ndk/$NDK_VERSION" ]; then
-            sdkmanager "ndk;$NDK_VERSION" > /dev/null
+            "$sdkmanager" "ndk;$NDK_VERSION" > /dev/null
           fi
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
       - name: Restore signing key
