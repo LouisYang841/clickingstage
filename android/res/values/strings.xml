@@ -15,7 +15,8 @@
     <string name="overlay_opacity">"Overlay opacity"</string>
     <string name="opacity">"Opacity"</string>
     <string name="warning">"Android may block touches above %1$d%% opacity."</string>
-    <string name="drag_hint">"Swipe up to lift, drag to move, then release."</string>
+    <string name="drag_hint">Floating pet: swipe up to lift, drag, then release.</string>
+    <string name="opacity_hint">Slide left to make the floating pet more transparent.</string>
     <string name="show_pet">"Show floating pet"</string>
     <string name="hide_pet">"Hide floating pet"</string>
     <string name="library">"Characters"</string>

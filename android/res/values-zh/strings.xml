@@ -15,7 +15,8 @@
     <string name="overlay_opacity">"悬浮窗不透明度"</string>
     <string name="opacity">"不透明度"</string>
     <string name="warning">"超过 %1$d%% 可能触发系统触摸拦截提示"</string>
-    <string name="drag_hint">"上滑提起，拖到喜欢的位置后松手"</string>
+    <string name="drag_hint">移动悬浮桌宠：上滑提起，拖到目标位置后松手</string>
+    <string name="opacity_hint">向左滑动可让悬浮桌宠更透明</string>
     <string name="show_pet">"开启悬浮桌宠"</string>
     <string name="hide_pet">"关闭悬浮桌宠"</string>
     <string name="library">"选择角色"</string>
