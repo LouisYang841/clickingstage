@@ -111,6 +111,10 @@
     <string name="music_hint">Move to music playing on your device. Android requires audio permission. Only playback waveforms are used, never the microphone.</string>
     <string name="music_paused">Paused until the preview or floating pet is visible</string>
     <string name="music_wait">Waiting for audio · Some players or devices may be unsupported</string>
+    <string name="music_flat">Playback detected without a waveform. Keep sync on and restart the player, or try disabling spatial audio. Tap the waveform to select a session.</string>
+    <string name="music_session">Audio session ID</string>
+    <string name="music_source_hint">Use 0 for automatic mode or enter the current player session ID for this run. Purple bars show signal levels. Pink dots mark beats.</string>
+    <string name="music_fallback">Player session unavailable. Using global output.</string>
     <string name="music_listening">Finding the beat…</string>
     <string name="music_bpm">Following music · %1$d BPM</string>
     <string name="sensitivity">Sensitivity</string>

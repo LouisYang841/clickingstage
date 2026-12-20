@@ -398,7 +398,7 @@ public class Lab extends Activity {
     protected void onDestroy() {
         stage.removeCallbacks(resizeOverlay);
         closePet();
-        music.stop();
+        music.destroy();
         super.onDestroy();
     }
     void load(Uri uri, int choice) {

@@ -28,13 +28,18 @@ final class Music {
     private final SeekBar[] sliders = new SeekBar[3];
     private volatile int sensitivity, offset;
     private volatile Capture capture;
-    private boolean visible;
+    private volatile boolean visible;
+    private final Waveform wave;
+    private boolean noSignal;
+    private final MusicSessions sessions;
+    private int source, tried;
     private int bpm;
 
     Music(Home home) {
         this.home = home;
         host = home.a;
         prefs = host.getPreferences(0);
+        sessions = new MusicSessions(host, this::sessionChanged);
         panel = home.box(true);
         panel.setBackground(home.bg(android.graphics.Color.WHITE, 22));
         panel.setPadding(home.dp(20), home.dp(8), home.dp(20), home.dp(15));
@@ -48,6 +53,9 @@ final class Music {
         home.add(panel, status, -2, 0);
         controls = home.box(true);
         home.add(panel, controls, -2, 6);
+        wave = new Waveform(home);
+        home.add(controls, wave, 56, 4);
+        wave.setOnClickListener(v -> chooseSession());
         slider(0, 0, 100, 60);
         slider(1, 0, 200, 100);
         slider(2, -250, 250, 0);
@@ -94,11 +102,51 @@ final class Music {
 
     private void showStatus() {
         boolean active = capture != null;
+        wave.setContentDescription(host.tr(R.string.music_session));
         status.setTextColor(active ? Home.VIOLET : Home.MUTED);
         status.setText(!toggle.isChecked() ? host.tr(R.string.music_hint)
             : !active ? host.tr(R.string.music_paused)
+            : noSignal ? host.tr(R.string.music_flat)
             : bpm > 0 ? host.tr(R.string.music_bpm, bpm)
             : host.tr(bpm == 0 ? R.string.music_wait : R.string.music_listening));
+    }
+
+    private void sessionChanged() {
+        tried = 0;
+        if (source != 0 && sessions.candidate == 0) select(0);
+        else if (noSignal) tryPlayer();
+    }
+
+    private void tryPlayer() {
+        if (source == 0 && sessions.candidate > 0 && sessions.candidate != tried)
+            select(sessions.candidate);
+    }
+
+    private void select(int id) {
+        if (id == source) return;
+        stop();
+        source = id;
+        if (id != 0) tried = id;
+        sync();
+    }
+
+    private void chooseSession() {
+        EditText input = new EditText(host);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setHint("0");
+        input.setText(String.valueOf(source));
+        input.selectAll();
+        new android.app.AlertDialog.Builder(host)
+            .setTitle(host.tr(R.string.music_session))
+            .setMessage(host.tr(R.string.music_source_hint))
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                int id;
+                try { id = Integer.parseInt(input.getText().toString()); }
+                catch (NumberFormatException invalid) { return; }
+                if (id >= 0 && toggle.isChecked()) select(id);
+            }).show();
     }
 
     private boolean allowed() {
@@ -114,6 +162,7 @@ final class Music {
 
     void visible(boolean value) {
         visible = value;
+        if (!value) wave.clear();
         sync();
     }
 
@@ -122,10 +171,12 @@ final class Music {
             toggle.setChecked(false);
             return;
         }
+        sessions.listen(toggle.isChecked());
+        if (!toggle.isChecked()) source = tried = 0;
         if (toggle.isChecked() && (visible || host.floating != null)) {
             if (capture == null) {
                 bpm = 0;
-                capture = new Capture();
+                capture = new Capture(source);
                 capture.start();
             }
         } else {
@@ -134,9 +185,16 @@ final class Music {
         refresh();
     }
 
-    void stop() {
+    void destroy() {
+        sessions.listen(false);
+        stop();
+    }
+
+    private void stop() {
         Capture old = capture;
         capture = null;
+        wave.clear();
+        noSignal = false;
         if (old != null)
             old.quit();
     }
@@ -148,10 +206,17 @@ final class Music {
         private Handler handler;
         private byte[] samples;
         private final float[] beat = new float[2];
-        private long lastTick = -1;
+        private long lastTick = -1, lastColumn = -1, flatSince = -1, nextCheck;
+        private boolean missing, marked;
+        private int peak;
+        private final android.media.AudioManager audio = host.getSystemService(android.media.AudioManager.class);
         private int rate, lastStatus = Integer.MIN_VALUE;
 
-        Capture() { super("clickingStage-music"); }
+        private final int session;
+        Capture(int session) {
+            super("clickingStage-music");
+            this.session = session;
+        }
 
         @Override public void run() {
             try {
@@ -159,6 +224,11 @@ final class Music {
             } catch (RuntimeException | LinkageError error) {
                 main.post(() -> {
                     if (capture != this) return;
+                    if (session != 0) {
+                        select(0);
+                        Toast.makeText(host, host.tr(R.string.music_fallback), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     toggle.setChecked(false);
                     Reports.error(host, host.tr(R.string.music_error), error);
                 });
@@ -179,7 +249,7 @@ final class Music {
                 quit();
                 return;
             }
-            visualizer = new Visualizer(0);
+            visualizer = new Visualizer(session);
             if (!visualizer.getEnabled()) {
                 int[] range = Visualizer.getCaptureSizeRange();
                 check(visualizer.setCaptureSize(Math.min(4096, range[1])), "setCaptureSize");
@@ -188,6 +258,41 @@ final class Music {
             samples = new byte[visualizer.getCaptureSize()];
             rate = visualizer.getSamplingRate() / 1000;
             handler.post(sample);
+        }
+
+        private void meter(long tick, boolean pulse) {
+            int low = 255, high = 0;
+            for (byte b : samples) {
+                int value = b & 255;
+                low = Math.min(low, value);
+                high = Math.max(high, value);
+            }
+            int range = high - low;
+            if (range > 0) {
+                flatSince = -1;
+                missing = false;
+            } else if (flatSince < 0) {
+                flatSince = tick;
+            } else if (tick - flatSince >= 125 && tick >= nextCheck) {
+                nextCheck = tick + 63;
+                missing = audio != null && audio.isMusicActive();
+            }
+            if (!visible) {
+                peak = 0;
+                marked = false;
+                return;
+            }
+            peak = Math.max(peak, range);
+            marked |= pulse;
+            if (tick / 2 == lastColumn) return;
+            lastColumn = tick / 2;
+            int level = peak;
+            boolean dot = marked;
+            peak = 0;
+            marked = false;
+            main.post(() -> {
+                if (capture == this && visible) wave.append(level, dot);
+            });
         }
 
         private void poll() {
@@ -200,13 +305,22 @@ final class Music {
                 if (detected < -1)
                     throw new IllegalStateException("Unsupported Visualizer format: " + rate + " Hz, " + samples.length);
                 float strength = beat[0], interval = beat[1];
-                if (lastStatus != detected || strength > 0) {
+                boolean wasMissing = missing;
+                meter(tick, strength > 0);
+                boolean flat = missing;
+                if (lastStatus != detected || strength > 0 || wasMissing != flat) {
                     lastStatus = detected;
                     main.post(() -> {
                         if (capture != this) return;
-                        if (bpm != detected) {
+                        if (bpm != detected || noSignal != flat) {
+                            noSignal = flat;
                             bpm = detected;
                             showStatus();
+                        }
+                        if (flat) {
+                            if (session != 0) select(0);
+                            else tryPlayer();
+                            return;
                         }
                         float amplitude = sliders[1].getProgress() / 100f;
                         if (strength <= 0 || amplitude == 0) return;

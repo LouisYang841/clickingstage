@@ -111,6 +111,10 @@
     <string name="music_hint">跟随设备播放的音乐律动。需录音权限，仅分析播放波形，不使用麦克风。</string>
     <string name="music_paused">已暂停，打开预览或悬浮桌宠后继续</string>
     <string name="music_wait">等待播放音频 · 部分播放器或设备可能不支持</string>
+    <string name="music_flat">播放中，但未收到波形。请保持律动开启，重启播放器，或尝试关闭空间音频。点波形可手动选择会话。</string>
+    <string name="music_session">音频会话 ID</string>
+    <string name="music_source_hint">0 为自动模式。也可输入播放器当前的音频会话 ID，仅本次生效。紫色波形表示信号，粉色圆点表示节拍。</string>
+    <string name="music_fallback">播放器会话不可用，已切回全局输出</string>
     <string name="music_listening">正在识别节拍…</string>
     <string name="music_bpm">正在跟随音乐 · %1$d BPM</string>
     <string name="sensitivity">灵敏度</string>
