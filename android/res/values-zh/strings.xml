@@ -108,12 +108,12 @@
     <string name="prop">道具</string>
     <string name="no_character">未加载角色</string>
     <string name="music">音乐律动</string>
-    <string name="music_hint">跟随设备播放的音乐律动。需录音权限，仅分析播放波形，不使用麦克风。部分设备开启时可能短暂影响音效。</string>
+    <string name="music_hint">跟随设备播放的音乐律动。需录音权限，仅分析播放波形，不使用麦克风。部分设备在律动期间可能持续出现音效异常，遇到时请关闭律动。</string>
     <string name="music_paused">已暂停，打开预览或悬浮桌宠后继续</string>
     <string name="music_wait">等待播放音频 · 部分播放器或设备可能不支持</string>
     <string name="music_flat">播放中，但未收到波形。可尝试关闭空间音频或切换输出设备。点波形可测试播放器会话。</string>
     <string name="music_session">音频会话 ID</string>
-    <string name="music_source_hint">0 为全局输出。其他 ID 会直接连接播放器，可能导致声音短暂异常，建议暂停播放再确认。仅本次生效。\n\n紫色波形表示信号，粉色圆点表示节拍。</string>
+    <string name="music_source_hint">0 为全局输出。其他 ID 会直接连接播放器，连接期间可能持续影响音效。若声音异常，请关闭律动。仅本次生效。\n\n紫色波形表示信号，粉色圆点表示节拍。</string>
     <string name="music_listening">跟随重音中 · 正在识别速度…</string>
     <string name="music_bpm">正在跟随音乐 · %1$d BPM</string>
     <string name="sensitivity">灵敏度</string>

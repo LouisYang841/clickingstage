@@ -108,12 +108,12 @@
     <string name="prop">Prop</string>
     <string name="no_character">No character loaded</string>
     <string name="music">Music sync</string>
-    <string name="music_hint">Move to music playing on your device. Android requires audio permission. Only playback waveforms are used, never the microphone. Enabling sync may briefly affect playback on some devices.</string>
+    <string name="music_hint">Move to music playing on your device. Android requires audio permission. Only playback waveforms are used, never the microphone. On some devices playback may sound distorted while sync is active. Turn sync off if this happens.</string>
     <string name="music_paused">Paused until the preview or floating pet is visible</string>
     <string name="music_wait">Waiting for audio · Some players or devices may be unsupported</string>
     <string name="music_flat">Playing without a waveform. Try disabling spatial audio or switching outputs. Tap the waveform to test a player session.</string>
     <string name="music_session">Audio session ID</string>
-    <string name="music_source_hint">0 uses global output. Other IDs connect directly to a player and may disrupt audio. Pause playback before confirming. Applies to this run only.\n\nPurple bars show signal levels. Pink dots mark beats.</string>
+    <string name="music_source_hint">0 uses global output. Other IDs connect directly to a player and may distort audio throughout the session. Turn sync off if this happens. Applies to this run only.\n\nPurple bars show signal levels. Pink dots mark beats.</string>
     <string name="music_listening">Following accents · Finding tempo…</string>
     <string name="music_bpm">Following music · %1$d BPM</string>
     <string name="sensitivity">Sensitivity</string>
