@@ -55,16 +55,7 @@ Building in Termux on ARM64 Android is also possible. Set `CC_ANDROID`, `CARGO`,
 
 ## Roadmap
 
-These features are planned. They are not implemented and have no schedule. Both keep the current offline stance: no network permission is added and packs and preferences stay in the app's private storage.
-
-### Reacting to music
-
-Use Android's `android.media.audiofx.Visualizer` to read the audio output, extracting low, mid, and high band energy plus beat timing to drive the pet.
-
-- Creating a Visualizer needs the `RECORD_AUDIO` permission, requested only when the user turns on the music feature. If permission is denied, the device does not support it, or nothing is playing, the feature stays off and tap, petting, and dragging behave exactly as they do now.
-- The values feed the existing animation and rig: breath and accessory swing amplitude, head and body squash and stretch, sway while lifted, and a bounce or particle burst on beats. The mapping is meant to be configurable per pack, with built-in defaults so existing packs need no changes.
-- Callback rate and resolution come from the system, so beat detection has to be smoothed and thresholded in the app. Results can differ across ROMs, Bluetooth output, and muted audio; the docs will state what has been verified on real devices.
-- Press, release, idle, and dialogue sound effects remain a separate item. Music reactivity comes first, and shared audio permissions will be documented together.
+This feature is planned; it is not implemented and has no schedule. It keeps the current offline stance: no network permission is added and packs and preferences stay in the app's private storage.
 
 ### Simple physics
 
