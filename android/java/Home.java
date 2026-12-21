@@ -100,6 +100,7 @@ final class Home {
         String v = version();
         String message = "clickingStage " + v + "\n" + a.tr(R.string.about_text, AUTHOR, REPO);
         message += "\n\nBeatNet model 1 · Mojtaba Heydari et al.\nOriginal FP32 weights · CC BY 4.0\nhttps://github.com/mjhydri/BeatNet\nhttps://creativecommons.org/licenses/by/4.0/";
+        message += "\n\nBeat This! Live · JKU Linz · MIT\nhttps://github.com/CPJKU/beat_this_live";
         new android.app.AlertDialog.Builder(a)
             .setTitle(a.tr(R.string.about))
             .setMessage(message)

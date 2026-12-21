@@ -93,7 +93,7 @@ JNIEXPORT jbyteArray JNICALL Java_local_whalelab_Motion_takeDetail(JNIEnv* e, jc
 }
 
 extern int analyze_music(const unsigned char*, size_t, unsigned, uint64_t, int, int, float*);
-extern void scene_beat(float, float, float, int, float, float);
+extern void scene_beat(float, float, float, int, float, float, int);
 JNIEXPORT jint JNICALL Java_local_whalelab_Motion_analyze(JNIEnv* e, jclass c, jbyteArray wave,
     jint rate, jlong tick, jint sense, jint offset, jfloatArray result) {
     int n = (*e)->GetArrayLength(e, wave);
@@ -102,29 +102,35 @@ JNIEXPORT jint JNICALL Java_local_whalelab_Motion_analyze(JNIEnv* e, jclass c, j
     unsigned char samples[4096];
     (*e)->GetByteArrayRegion(e, wave, 0, n, (jbyte*)samples);
     if ((*e)->ExceptionCheck(e)) return -2;
-    float beat[3] = {0};
+    float beat[4] = {0};
     int bpm = analyze_music(samples, n, rate, tick, sense, offset, beat);
-    (*e)->SetFloatArrayRegion(e, result, 0, (*e)->GetArrayLength(e, result) >= 3 ? 3 : 2, beat);
+    (*e)->SetFloatArrayRegion(e, result, 0, (*e)->GetArrayLength(e, result) >= 4 ? 4 : (*e)->GetArrayLength(e, result), beat);
     return bpm;
 }
 JNIEXPORT void JNICALL Java_local_whalelab_Motion_beat(JNIEnv* e, jclass c, jfloat strength,
-    jfloat interval, jfloat amplitude, jint bpm, jfloat rms, jfloat downbeat) {
-    scene_beat(strength, interval, amplitude, bpm, rms, downbeat);
+    jfloat interval, jfloat amplitude, jint bpm, jfloat rms, jfloat downbeat, jboolean filtered) {
+    scene_beat(strength, interval, amplitude, bpm, rms, downbeat, filtered);
 }
 
-extern int analyze_neural(const int16_t*, int, int, float*);
+extern int analyze_neural(const int16_t*, int, int, int, int, float*);
 JNIEXPORT jint JNICALL Java_local_whalelab_Motion_neural(JNIEnv* e, jclass c,
-    jshortArray pcm, jint sense, jint offset, jfloatArray result) {
+    jshortArray pcm, jint model, jint filter, jint sense, jint offset, jfloatArray result) {
     if ((*e)->GetArrayLength(e, pcm) != 960 || (*e)->GetArrayLength(e, result) < 5)
         return -2;
     jshort samples[960];
-    jfloat values[5] = {0};
+    jfloat values[7] = {0};
     (*e)->GetShortArrayRegion(e, pcm, 0, 960, samples);
     if ((*e)->ExceptionCheck(e)) return -2;
-    int status = analyze_neural(samples, sense, offset, values);
-    (*e)->SetFloatArrayRegion(e, result, 0, 5, values);
+    int status = analyze_neural(samples, model, filter, sense, offset, values);
+    (*e)->SetFloatArrayRegion(e, result, 0, (*e)->GetArrayLength(e, result) >= 7 ? 7 : (*e)->GetArrayLength(e, result), values);
     return status;
 }
+extern void set_dynamics(int, int, int);
+JNIEXPORT void JNICALL Java_local_whalelab_Motion_setDynamics(JNIEnv* e, jclass c,
+    jint duration, jint search, jint bass) {
+    set_dynamics(duration, search, bass);
+}
+
 extern void reset_analyzer(void);
 JNIEXPORT void JNICALL Java_local_whalelab_Motion_resetAnalyzer(JNIEnv* e, jclass c) {
     reset_analyzer();

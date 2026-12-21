@@ -56,10 +56,12 @@ impl Signal {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn scene_beat(strength: f32, interval: f32, amplitude: f32,
-                             bpm: i32, rms: f32, downbeat: f32) {
+                             bpm: i32, rms: f32, downbeat: f32, filtered: i32) {
     if let Ok(mut slot) = MUSIC.lock() {
-        slot.get_or_insert_with(Signal::default)
-            .update(clock(), strength, interval, amplitude, bpm, rms, downbeat);
+        let signal = slot.get_or_insert_with(Signal::default);
+        signal.update(clock(), strength, interval, amplitude, bpm, rms, downbeat);
+        // Filtered modes only trigger head motion from decoded events.
+        if filtered != 0 { signal.transient = 0.; }
     }
 }
 

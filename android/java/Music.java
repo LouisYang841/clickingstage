@@ -7,7 +7,6 @@ import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.media.audiofx.Visualizer;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -18,37 +17,53 @@ import android.widget.*;
 
 final class Music {
     static final int REQUEST = 63, SHARE = 64;
-    private boolean playback, waiting;
+    private boolean waiting;
     private Intent consent;
     private PlaybackService.Request request;
-    private final Button pcmButton, visualizerButton;
     private final Lab host;
     private final Home home;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final SharedPreferences prefs;
     private final LinearLayout panel, controls;
-    private final Switch toggle, neuralSwitch;
-    private volatile boolean useNeural;
+    private final Switch toggle;
+    private static final int[] MODELS = {BeatBudget.LIVE, BeatBudget.BEATNET, BeatBudget.SPECTRUM};
+    private final TextView[] averages = new TextView[MODELS.length];
+    private final TextView warning;
+    private final boolean[] overBudget = new boolean[MODELS.length];
+    private static final int WARNING_RED = 0xffcb233b;
+    private final RadioButton[] options = new RadioButton[MODELS.length];
+    private final BeatBudget[] costs = new BeatBudget[MODELS.length];
+    private static final String COST = "analysisTime.v1.";
+    private volatile int selectedModel;
     private final TextView status;
-    private final int[] labels = {R.string.sensitivity, R.string.amplitude, R.string.beat_offset};
-    private final String[] keys = {"musicSense", "musicAmplitude", "musicOffset"};
-    private final TextView[] names = new TextView[3];
-    private final SeekBar[] sliders = new SeekBar[3];
-    private volatile int sensitivity, offset;
-    private volatile float amplitude;
+    private final int[] labels = {R.string.sensitivity, R.string.amplitude, R.string.beat_offset,
+        R.string.music_stability, R.string.music_spacing, R.string.beat_dynamics,
+        R.string.bass_boost, R.string.energy_window, R.string.energy_search};
+    private final String[] keys = {"musicSense", "musicAmplitude", "musicOffset", "musicStability", "musicSpacing", "beatDynamics",
+        "beatBass", "energyWindow5ms", "energySearch10ms"};
+    private final TextView[] names = new TextView[labels.length];
+    private final SeekBar[] sliders = new SeekBar[labels.length];
+    private volatile int sensitivity, offset, stability, spacing;
+    private final LinearLayout advanced, dynamicsPanel;
+    private final TextView dynamicsTitle, dynamicsAction;
+    private boolean dynamicsExpanded;
+    private final TextView filterHint;
+    private final Button resetFilter, resetMotion, resetDynamics;
+    private final TextView dynamicsHint;
+    private static final int DEFAULT_AMPLITUDE = 100, DEFAULT_OFFSET = 0;
+    private static final int[] DYNAMICS_DEFAULTS = {65, 50, 10, 10};
+    private volatile int durationMs, searchMs, bass;
+    private volatile float amplitude, dynamics;
     private volatile Capture capture;
     private volatile boolean visible;
     private final Waveform wave;
     private boolean noSignal;
-    private final MusicSessions sessions;
-    private int source;
     private int bpm, confidence;
 
     Music(Home home) {
         this.home = home;
         host = home.a;
         prefs = host.getPreferences(0);
-        sessions = new MusicSessions(host);
         panel = home.box(true);
         panel.setBackground(home.bg(android.graphics.Color.WHITE, 22));
         panel.setPadding(home.dp(20), home.dp(8), home.dp(20), home.dp(15));
@@ -58,43 +73,114 @@ final class Music {
         toggle.setGravity(Gravity.CENTER_VERTICAL);
         toggle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
         home.add(panel, toggle, 48, 0);
-        playback = prefs.getBoolean("playbackCapture", true);
-        LinearLayout modes = home.box(false);
-        home.add(panel, modes, 40, 0);
-        pcmButton = home.button("", true);
-        visualizerButton = home.button("Visualizer", false);
-        home.flex(modes, pcmButton, 0);
-        home.flex(modes, visualizerButton, 6);
-        pcmButton.setOnClickListener(v -> mode(true));
-        visualizerButton.setOnClickListener(v -> mode(false));
-        neuralSwitch = new Switch(host);
-        neuralSwitch.setTextSize(14);
-        neuralSwitch.setTextColor(Home.INK);
-        useNeural = prefs.getBoolean("musicBeatNet", true);
-        neuralSwitch.setChecked(useNeural);
-        home.add(panel, neuralSwitch, 48, 3);
-        neuralSwitch.setOnCheckedChangeListener((button, checked) -> {
-            useNeural = checked;
-            prefs.edit().putBoolean("musicBeatNet", checked).apply();
-            resetMeter();
-        });
+        selectedModel = prefs.getInt("musicDetector", BeatBudget.LIVE);
+        if (indexOf(selectedModel) < 0) selectedModel = BeatBudget.LIVE;
+        for (int i = 0; i < MODELS.length; i++) {
+            LinearLayout row = home.box(false);
+            home.add(panel, row, -2, 0);
+            RadioButton option = options[i] = new RadioButton(host);
+            option.setTextSize(15);
+            option.setMinHeight(home.dp(48));
+            option.setPadding(home.dp(8), 0, home.dp(8), 0);
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Home.VIOLET));
+            option.setBackground(home.ripple(android.graphics.Color.TRANSPARENT, 12));
+            row.addView(option, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView average = averages[i] = home.text("", 13, Home.MUTED, false);
+            average.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            average.setMinHeight(home.dp(48));
+            average.setOnClickListener(v -> option.performClick());
+            average.setFocusable(false);
+            average.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(average, new LinearLayout.LayoutParams(-2, -1));
+            final int model = MODELS[i];
+            costs[i] = new BeatBudget(prefs.getLong(COST + model, 0),
+                prefs.getLong(COST + model + ".count", 0));
+            option.setOnClickListener(v -> {
+                prefs.edit().putInt("musicDetector", model).apply();
+                selectModel(model);
+            });
+        }
+        warning = home.text("", 12, WARNING_RED, false);
+        home.add(panel, warning, -2, 4);
         status = home.text("", 13, Home.MUTED, false);
         home.add(panel, status, -2, 8);
         controls = home.box(true);
         home.add(panel, controls, -2, 6);
         wave = new Waveform(home);
         home.add(controls, wave, 56, 4);
-        wave.setOnClickListener(v -> chooseSession());
         slider(0, 0, 100, 60);
-        slider(1, 0, 200, 100);
-        slider(2, -250, 250, 0);
+        advanced = home.box(true);
+        home.add(controls, advanced, -2, 0);
+        slider(3, 0, 100, 50);
+        slider(4, 1, 20, 5);
+        filterHint = home.text("", 13, Home.MUTED, false);
+        home.add(advanced, filterHint, -2, 0);
+        resetFilter = home.button("", false);
+        home.add(advanced, resetFilter, 40, 6);
+        resetFilter.setOnClickListener(v -> {
+            int index = selectedModel == BeatBudget.LIVE ? 4 : 3;
+            int initial = index == 4 ? 5 : 50;
+            sliders[index].setProgress(initial);
+            sliders[0].setProgress(60);
+            prefs.edit().putInt(keys[index], initial).putInt(keys[0], 60).apply();
+        });
+        slider(1, 0, 200, DEFAULT_AMPLITUDE);
+        slider(2, -250, 250, DEFAULT_OFFSET);
+        resetMotion = home.button("", false);
+        home.add(controls, resetMotion, 40, 8);
+        resetMotion.setOnClickListener(v -> {
+            sliders[1].setProgress(DEFAULT_AMPLITUDE);
+            sliders[2].setProgress(DEFAULT_OFFSET);
+            prefs.edit().remove(keys[1]).remove(keys[2]).apply();
+        });
+        LinearLayout header = home.box(false);
+        header.setBackground(home.ripple(android.graphics.Color.TRANSPARENT, 12));
+        header.setFocusable(true);
+        home.add(controls, header, 48, 8);
+        dynamicsTitle = home.text("", 15, Home.INK, true);
+        dynamicsTitle.setGravity(Gravity.CENTER_VERTICAL);
+        home.flex(header, dynamicsTitle, 0);
+        dynamicsAction = home.text("", 14, Home.VIOLET, true);
+        header.addView(dynamicsAction);
+        dynamicsPanel = home.box(true);
+        home.add(controls, dynamicsPanel, -2, 0);
+        dynamicsExpanded = prefs.getBoolean("dynamicsExpanded", false);
+        header.setOnClickListener(v -> {
+            dynamicsExpanded = !dynamicsExpanded;
+            prefs.edit().putBoolean("dynamicsExpanded", dynamicsExpanded).apply();
+            updateDynamicsPanel();
+            if (dynamicsExpanded) {
+                dynamicsPanel.post(() -> {
+                    if (!dynamicsPanel.isShown()) return;
+                    int height = Math.min(dynamicsPanel.getHeight(), home.dp(300));
+                    dynamicsPanel.requestRectangleOnScreen(new android.graphics.Rect(
+                        0, -header.getHeight(), dynamicsPanel.getWidth(), height));
+                });
+            }
+        });
+        slider(5, 0, 100, DYNAMICS_DEFAULTS[0]);
+        slider(6, 0, 100, DYNAMICS_DEFAULTS[1]);
+        slider(7, 4, 16, DYNAMICS_DEFAULTS[2]); // 20–80 ms
+        slider(8, 8, 18, DYNAMICS_DEFAULTS[3]); // 80–180 ms
+        dynamicsHint = home.text("", 13, Home.MUTED, false);
+        home.add(dynamicsPanel, dynamicsHint, -2, 4);
+        resetDynamics = home.button("", false);
+        home.add(dynamicsPanel, resetDynamics, 40, 8);
+        resetDynamics.setOnClickListener(v -> {
+            SharedPreferences.Editor edit = prefs.edit();
+            for (int j = 0; j < DYNAMICS_DEFAULTS.length; j++) {
+                sliders[5 + j].setProgress(DYNAMICS_DEFAULTS[j]);
+                edit.remove(keys[5 + j]);
+            }
+            edit.apply();
+        });
         toggle.setOnCheckedChangeListener((button, checked) -> {
             if (checked && !allowed()) {
                 toggle.setChecked(false);
                 host.requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, REQUEST);
                 return;
             }
-            if (checked && playback) {
+            if (checked) {
                 waiting = true;
                 try {
                     host.startActivityForResult(host.getSystemService(MediaProjectionManager.class)
@@ -113,13 +199,23 @@ final class Music {
     private void slider(int i, int min, int max, int initial) {
         names[i] = home.text("", 14, Home.INK, true);
         SeekBar bar = sliders[i] = home.slider(min, max, prefs.getInt(keys[i], initial), "");
-        TextView value = home.control(controls, names[i], bar);
+        LinearLayout group = i >= 5 ? dynamicsPanel : (i == 3 || i == 4 ? advanced : controls);
+        TextView value = home.control(group, names[i], bar);
         SeekBar.OnSeekBarChangeListener listener = new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int n, boolean user) {
-                value.setText(i == 2 ? (n > 0 ? "+" : "") + n + " ms" : n + "%");
+                int stepMs = i == 4 ? 20 : i == 7 ? 5 : i == 8 ? 10 : 0;
+                if (stepMs != 0) value.setText(n * stepMs + " ms");
+                else if (i == 2) value.setText((n > 0 ? "+" : "") + n + " ms");
+                else value.setText(n + "%");
                 if (i == 0) sensitivity = n;
                 if (i == 1) amplitude = n / 100f;
                 if (i == 2) offset = n;
+                if (i == 3) stability = n;
+                if (i == 4) spacing = n * 20;
+                if (i == 5) dynamics = n / 100f;
+                if (i == 6) bass = n;
+                if (i == 7) durationMs = n * stepMs;
+                if (i == 8) searchMs = n * stepMs;
                 if (user) prefs.edit().putInt(keys[i], n).apply();
             }
             public void onStartTrackingTouch(SeekBar s) {}
@@ -129,33 +225,89 @@ final class Music {
         listener.onProgressChanged(bar, bar.getProgress(), false);
     }
 
+    private static String millis(int value) {
+        return (value / 100) + "." + (value / 10 % 10) + (value % 10);
+    }
+
     private void resetMeter() {
         wave.clear();
         bpm = confidence = 0;
         showStatus();
     }
 
-    private void mode(boolean pcm) {
-        if (pcm == playback) return;
-        toggle.setChecked(false);
-        playback = pcm;
-        prefs.edit().putBoolean("playbackCapture", pcm).apply();
+    private static int indexOf(int model) {
+        for (int i = 0; i < MODELS.length; i++) if (MODELS[i] == model) return i;
+        return -1;
+    }
+
+    private void saveCosts() {
+        SharedPreferences.Editor editor = prefs.edit();
+        for (int i = 0; i < MODELS.length; i++) {
+            long[] values = costs[i].snapshot();
+            if (values[1] == 0) continue;
+            editor.putLong(COST + MODELS[i], values[0]);
+            editor.putLong(COST + MODELS[i] + ".count", values[1]);
+        }
+        editor.apply();
+    }
+
+    private void showCost(int i) {
+        String name;
+        switch (MODELS[i]) {
+            case BeatBudget.LIVE: name = "Beat This! Live · SCLM"; break;
+            case BeatBudget.BEATNET: name = "BeatNet · PF"; break;
+            default: name = host.tr(R.string.music_spectrum);
+        }
+        int avg = costs[i].averageHundredths();
+        overBudget[i] = BeatBudget.overLimit(MODELS[i], avg);
+        String value = avg < 0 ? "—" : millis(avg) + " ms";
+        String label = host.tr(R.string.music_average, value);
+        options[i].setText(name);
+        options[i].setContentDescription(name + ", " + label);
+        averages[i].setTextColor(overBudget[i] ? WARNING_RED : Home.MUTED);
+        averages[i].setText(label);
+        boolean anySlow = false;
+        for (boolean slow : overBudget) anySlow |= slow;
+        warning.setVisibility(anySlow ? View.VISIBLE : View.GONE);
+    }
+
+    private void selectModel(int model) {
+        if (selectedModel != model) {
+            saveCosts();
+            selectedModel = model;
+            noSignal = false;
+            resetMeter();
+        }
         refresh();
     }
 
-    private void style(Button button, boolean selected) {
-        button.setSelected(selected);
-        button.setTextColor(selected ? android.graphics.Color.WHITE : Home.VIOLET);
-        button.setBackground(home.ripple(selected ? Home.VIOLET : 0xffebe9ff, 15));
+    private void updateDynamicsPanel() {
+        dynamicsTitle.setText(host.tr(R.string.dynamics_settings));
+        dynamicsAction.setText(host.tr(dynamicsExpanded ? R.string.dynamics_collapse : R.string.dynamics_expand));
+        dynamicsPanel.setVisibility(dynamicsExpanded ? View.VISIBLE : View.GONE);
     }
 
     void refresh() {
-        neuralSwitch.setText(host.tr(R.string.music_neural));
-        neuralSwitch.setVisibility(playback ? View.VISIBLE : View.GONE);
-        pcmButton.setText(host.tr(R.string.playback_mode));
-        style(pcmButton, playback);
-        style(visualizerButton, !playback);
-        wave.setClickable(!playback);
+        updateDynamicsPanel();
+        warning.setText(host.tr(R.string.music_slow_hint));
+        int index = indexOf(selectedModel);
+        for (int i = 0; i < options.length; i++) {
+            showCost(i);
+            options[i].setChecked(i == index);
+            options[i].setTextColor(i == index ? Home.VIOLET : Home.INK);
+        }
+        advanced.setVisibility(selectedModel == BeatBudget.SPECTRUM ? View.GONE : View.VISIBLE);
+        boolean live = selectedModel == BeatBudget.LIVE;
+        for (int i = 3; i <= 4; ++i) {
+            int visibility = (i == 4) == live ? View.VISIBLE : View.GONE;
+            ((View)names[i].getParent()).setVisibility(visibility);
+            sliders[i].setVisibility(visibility);
+        }
+        filterHint.setText(host.tr(live ? R.string.spacing_hint : R.string.stability_hint));
+        resetFilter.setText(host.tr(R.string.reset_filter));
+        resetMotion.setText(host.tr(R.string.reset_motion));
+        resetDynamics.setText(host.tr(R.string.reset_dynamics));
+        dynamicsHint.setText(host.tr(R.string.dynamics_hint));
         toggle.setText("♫  " + host.tr(R.string.music));
         controls.setVisibility(toggle.isChecked() ? View.VISIBLE : View.GONE);
         for (int i = 0; i < labels.length; i++) {
@@ -167,40 +319,13 @@ final class Music {
 
     private void showStatus() {
         boolean active = capture != null;
-        wave.setContentDescription(host.tr(playback ? R.string.playback_wave : R.string.music_session));
+        wave.setContentDescription(host.tr(R.string.playback_wave));
         status.setTextColor(active ? Home.VIOLET : Home.MUTED);
-        status.setText(!toggle.isChecked() ? host.tr(playback ? R.string.playback_hint : R.string.music_hint)
-            : playback && !active ? host.tr(R.string.playback_starting)
-            : !active ? host.tr(R.string.music_paused)
-            : noSignal ? host.tr(playback ? R.string.playback_flat : R.string.music_flat)
+        status.setText(!toggle.isChecked() ? host.tr(R.string.playback_hint)
+            : !active ? host.tr(R.string.playback_starting)
+            : noSignal ? host.tr(R.string.playback_flat)
             : bpm > 0 ? host.tr(R.string.music_bpm, bpm, confidence)
             : bpm == 0 ? host.tr(R.string.music_wait) : host.tr(R.string.music_listening, confidence));
-    }
-
-    private void select(int id) {
-        if (id == source) return;
-        stop();
-        source = id;
-        sync();
-    }
-
-    private void chooseSession() {
-        EditText input = new EditText(host);
-        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        input.setHint("0");
-        input.setText(String.valueOf(source == 0 ? sessions.candidate : source));
-        input.selectAll();
-        new android.app.AlertDialog.Builder(host)
-            .setTitle(host.tr(R.string.music_session))
-            .setMessage(host.tr(R.string.music_source_hint))
-            .setView(input)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                int id;
-                try { id = Integer.parseInt(input.getText().toString()); }
-                catch (NumberFormatException invalid) { return; }
-                if (id >= 0 && toggle.isChecked()) select(id);
-            }).show();
     }
 
     String label(int id) { return host.tr(id); }
@@ -219,7 +344,7 @@ final class Music {
     void ready(PlaybackService.Request token, MediaProjection projection) {
         if (token != request) return;
         bpm = confidence = 0;
-        capture = new Capture(0, projection);
+        capture = new Capture(projection);
         capture.start();
         showStatus();
     }
@@ -246,7 +371,7 @@ final class Music {
 
     void visible(boolean value) {
         visible = value;
-        if (!value) wave.clear();
+        if (!value) { wave.clear(); saveCosts(); }
         sync();
     }
 
@@ -255,8 +380,7 @@ final class Music {
             toggle.setChecked(false);
             return;
         }
-        sessions.listen(toggle.isChecked() && !playback);
-        if (playback && toggle.isChecked()) {
+        if (toggle.isChecked()) {
             if (consent != null && visible) {
                 request = new PlaybackService.Request(this, consent);
                 consent = null;
@@ -269,25 +393,11 @@ final class Music {
             refresh();
             return;
         }
-        if (!toggle.isChecked()) source = 0;
-        if (toggle.isChecked() && (visible || host.floating != null)) {
-            if (capture == null) {
-                bpm = confidence = 0;
-                capture = new Capture(source, null);
-                capture.start();
-            }
-        } else {
-            // Never reattach to a player automatically on resume.
-            source = 0;
-            stop();
-        }
+        stop();
         refresh();
     }
 
-    void destroy() {
-        sessions.listen(false);
-        stop();
-    }
+    void destroy() { stop(); }
 
     private void stop() {
         waiting = false;
@@ -298,7 +408,8 @@ final class Music {
         noSignal = false;
         if (old != null) {
             old.quit();
-            Motion.beat(0, 0, 0, 0, 0, 0);
+            saveCosts();
+            Motion.beat(0, 0, 0, 0, 0, 0, false);
         }
         if (request != null) {
             request.cancel();
@@ -308,24 +419,43 @@ final class Music {
 
     // Poll snapshots on one worker, independent of either GL surface's frame rate.
     private final class Capture extends HandlerThread {
-        private Visualizer visualizer;
+        private long nextAverage, nextSave;
+        private int costIndex;
+        private int appliedDuration, appliedSearch, appliedBass;
         private final Runnable sample = this::poll;
         private Handler handler;
         private byte[] samples;
-        private final float[] beat = new float[5];
+        private final float[] beat = new float[7];
+
+        private void recordTime(long nanos) {
+            costs[costIndex].add(nanos);
+            long now = SystemClock.uptimeMillis();
+            if (nextAverage == 0) nextAverage = now + 1000;
+            if (now < nextAverage) return;
+            nextAverage = now + 1000;
+            boolean save = now >= nextSave;
+            if (save) nextSave = now + 15000;
+            if (!visible && !save) return;
+            int index = costIndex;
+            main.post(() -> {
+                if (capture != this) return;
+                if (save) saveCosts();
+                if (visible) showCost(index);
+            });
+        }
+
         private boolean neural;
+        private int model;
         private long lastTick = -1, lastColumn = -1, flatSince = -1, nextCheck;
         private boolean missing, marked;
         private int peak;
         private final android.media.AudioManager audio = host.getSystemService(android.media.AudioManager.class);
-        private int rate, lastConfidence, lastStatus = Integer.MIN_VALUE;
+        private int lastConfidence, lastStatus = Integer.MIN_VALUE;
 
-        private final int session;
         private final MediaProjection projection;
         private PlaybackInput input;
-        Capture(int session, MediaProjection projection) {
+        Capture(MediaProjection projection) {
             super("clickingStage-music");
-            this.session = session;
             this.projection = projection;
         }
 
@@ -340,14 +470,7 @@ final class Music {
                 });
             } finally {
                 if (input != null) input.close();
-                if (visualizer != null)
-                    visualizer.release();
             }
-        }
-
-        private void check(int code, String step) {
-            if (code != Visualizer.SUCCESS)
-                throw new IllegalStateException("Visualizer." + step + " failed (" + code + ")");
         }
 
         @Override protected void onLooperPrepared() {
@@ -356,24 +479,13 @@ final class Music {
                 quit();
                 return;
             }
-            if (projection != null) {
-                neural = useNeural;
-                input = new PlaybackInput(projection, neural);
-                samples = new byte[1024];
-                java.util.Arrays.fill(samples, (byte)128);
-                rate = PlaybackInput.RATE;
-                input.start();
-                handler.post(sample);
-                return;
-            }
-            visualizer = new Visualizer(session);
-            if (!visualizer.getEnabled()) {
-                int[] range = Visualizer.getCaptureSizeRange();
-                check(visualizer.setCaptureSize(Math.min(4096, range[1])), "setCaptureSize");
-                check(visualizer.setEnabled(true), "setEnabled");
-            }
-            samples = new byte[visualizer.getCaptureSize()];
-            rate = visualizer.getSamplingRate() / 1000;
+            model = selectedModel;
+            costIndex = indexOf(model);
+            neural = model != BeatBudget.SPECTRUM;
+            input = new PlaybackInput(projection, neural);
+            samples = new byte[1024];
+            java.util.Arrays.fill(samples, (byte)128);
+            input.start();
             handler.post(sample);
         }
 
@@ -420,11 +532,15 @@ final class Music {
 
         private void poll() {
             if (capture != this) return;
-            boolean wanted = input != null && useNeural;
-            if (wanted != neural && input != null && input.betweenFrames()) {
-                neural = wanted;
+            int wanted = selectedModel;
+            if (wanted != model && input.betweenFrames()) {
+                model = wanted;
+                neural = model != BeatBudget.SPECTRUM;
+                costIndex = indexOf(model);
+                nextAverage = 0;
                 input.resize(neural);
                 Motion.resetAnalyzer();
+                Motion.beat(0, 0, 0, 0, 0, 0, false);
                 java.util.Arrays.fill(samples, (byte)128);
                 lastTick = lastColumn = flatSince = -1;
                 nextCheck = 0;
@@ -432,46 +548,52 @@ final class Music {
                 missing = marked = false;
                 peak = 0;
             }
+            if (!input.read(samples)) {
+                handler.postDelayed(sample, 4);
+                return;
+            }
             long tick = SystemClock.uptimeMillis() / (neural ? 20 : 16);
-            if (input != null) {
-                if (!input.read(samples)) {
-                    handler.postDelayed(sample, 4);
-                    return;
-                }
-                // Timestamp contiguous PCM by frames, independent of scheduler jitter.
-                if (lastTick >= 0 && tick - lastTick < 12) tick = lastTick + 1;
-            } else if (tick != lastTick) {
-                check(visualizer.getWaveForm(samples), "getWaveForm");
+            if (lastTick >= 0 && tick - lastTick < 12) tick = lastTick + 1;
+            lastTick = tick;
+            int duration = durationMs, search = searchMs, boost = bass;
+            if (appliedDuration != duration || appliedSearch != search || appliedBass != boost) {
+                Motion.setDynamics(duration, search, boost);
+                appliedDuration = duration;
+                appliedSearch = search;
+                appliedBass = boost;
             }
-            if (tick != lastTick) {
-                lastTick = tick;
-                int detected = neural ? Motion.neural(input.hop, sensitivity, offset, beat)
-                    : Motion.analyze(samples, rate, tick, sensitivity, offset, beat);
-                if (detected < -1)
-                    throw new IllegalStateException("Unsupported audio format: " + rate + " Hz, " + samples.length);
-                float strength = beat[0], interval = beat[1];
-                boolean wasMissing = missing;
-                float rms = meter(tick, strength > 0);
-                if (capture != this) return;
-                Motion.beat(strength, interval, amplitude, detected, rms, neural ? beat[4] : 0);
-                boolean flat = missing;
-                int score = Math.round(100 * beat[2]);
-                if (lastStatus != detected || score != lastConfidence || wasMissing != flat) {
-                    lastStatus = detected;
-                    lastConfidence = score;
-                    main.post(() -> {
-                        if (capture != this) return;
-                        if (bpm != detected || noSignal != flat || confidence != score) {
-                            confidence = score;
-                            noSignal = flat;
-                            bpm = detected;
-                            showStatus();
-                        }
-                    });
-                }
+            long start = System.nanoTime();
+            int filter = model == BeatBudget.LIVE ? spacing : stability;
+            int detected = neural ? Motion.neural(input.hop, model, filter, sensitivity, offset, beat)
+                    : Motion.analyze(samples, PlaybackInput.RATE, tick, sensitivity, offset, beat);
+            long elapsed = System.nanoTime() - start;
+            if (detected < -1)
+                throw new IllegalStateException("Unsupported audio format: " + PlaybackInput.RATE + " Hz, " + samples.length);
+            if (neural ? beat[5] > 0 : detected != 0) recordTime(elapsed);
+            float strength = beat[0], interval = beat[1];
+            float gain = neural ? beat[6] : beat[3];
+            float scaled = amplitude * (1f + dynamics * (gain - 1f));
+            boolean wasMissing = missing;
+            float rms = meter(tick, strength > 0);
+            if (capture != this) return;
+            Motion.beat(strength, interval, scaled, detected, rms, neural ? beat[4] : 0, neural);
+            boolean flat = missing;
+            int score = Math.round(100 * beat[2]);
+            if (lastStatus != detected || score != lastConfidence || wasMissing != flat) {
+                lastStatus = detected;
+                lastConfidence = score;
+                int frameModel = model;
+                main.post(() -> {
+                    if (capture != this || selectedModel != frameModel) return;
+                    if (bpm != detected || noSignal != flat || confidence != score) {
+                        confidence = score;
+                        noSignal = flat;
+                        bpm = detected;
+                        showStatus();
+                    }
+                });
             }
-            if (input != null) handler.post(sample);
-            else handler.postAtTime(sample, (tick + 1) * 16);
+            handler.post(sample);
         }
     }
 }

@@ -59,14 +59,15 @@ jobs:
             "$sdkmanager" "ndk;$NDK_VERSION" > /dev/null
           fi
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
-      - name: Test PCM conversion and window overlap
+      - name: Test PCM conversion and detector timing
         run: |
-          javac --release 8 -d "$RUNNER_TEMP" android/java/PcmWindow.java tests/PcmWindowTest.java
+          javac --release 8 -d "$RUNNER_TEMP" android/java/PcmWindow.java tests/PcmWindowTest.java android/java/BeatBudget.java tests/BeatBudgetTest.java
           java -ea -cp "$RUNNER_TEMP" local.whalelab.PcmWindowTest
+          java -ea -cp "$RUNNER_TEMP" local.whalelab.BeatBudgetTest
       - name: Test beat detection and silence
         run: |
           node scripts/prepare.cjs
-          rustc --edition 2024 --test native/music.rs -o "$RUNNER_TEMP/test-music"
+          rustc --edition 2024 -O --test native/music.rs -o "$RUNNER_TEMP/test-music"
           "$RUNNER_TEMP/test-music"
       - name: Test continuous music motion
         run: |
@@ -93,6 +94,10 @@ jobs:
           [[ "$v" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$v" ]]; then
             echo "::error::Tag does not match Android version $v"
+            exit 1
+          fi
+          if unzip -Z1 build/clickingstage-arm64-debug.apk | grep -Ei '[.](cvclk|cvpart|jks|p12|keystore)$'; then
+            echo "::error::Unexpected private asset in APK"
             exit 1
           fi
           name="clickingstage-$v-arm64.apk"

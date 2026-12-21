@@ -7,7 +7,10 @@ mod tempo;
 #[path = "beatnet.rs"]
 mod beatnet;
 
-// Both Android inputs supply unsigned mono windows on a 16 ms grid.
+#[path = "loudness.rs"]
+mod loudness;
+
+// Spectral analysis receives overlapping mono windows on a 16 ms grid.
 const HOP: f64 = 0.016;
 struct Analyzer {
     rate: u32,
@@ -19,6 +22,7 @@ struct Analyzer {
     last_sound: f64,
     last_frame: Option<u64>,
     tracker: tempo::Tempo,
+    dynamics: loudness::Meter,
     rises: VecDeque<f32>,
     bass_history: VecDeque<f32>,
 }
@@ -31,6 +35,7 @@ impl Analyzer {
         Self {
             rate, window, real: vec![0.; n], imag: vec![0.; n], previous: vec![0.; n/2],
             level: 0., last_sound: -10., last_frame: None, tracker: tempo::Tempo::default(),
+            dynamics: loudness::Meter::new(),
             rises: VecDeque::with_capacity(64), bass_history: VecDeque::with_capacity(8),
         }
     }
@@ -100,6 +105,7 @@ impl Analyzer {
         } else if t - self.last_sound > self.tracker.silence_limit() {
             if t - self.last_sound > 1.28 && !self.rises.is_empty() {
                 self.tracker = tempo::Tempo::default();
+                self.dynamics = loudness::Meter::new();
                 self.previous.fill(0.);
                 self.rises.clear();
                 self.bass_history.clear();
@@ -109,6 +115,9 @@ impl Analyzer {
         }
         self.level = rms.max(self.level * 0.985).max(0.004);
         let onset = self.attack(rms, sense);
+        if self.rate == 48000 && n >= 768 {
+            self.dynamics.push(wave[n-768..].iter().map(|&v| (v as f32 - 128.) / 128.), onset.is_some());
+        }
         self.tracker.push(t, onset, offset, beat)
     }
 }
@@ -129,7 +138,10 @@ pub unsafe extern "C" fn analyze_music(wave: *const u8, n: usize, rate: u32, tic
             *a = Analyzer::new(n, rate);
         }
         let status = a.push(samples, tick, ((sense.clamp(0, 100) + 5) / 10) as u8, offset, beat);
-        unsafe { *result.add(2) = a.tracker.confidence(); }
+        unsafe {
+            *result.add(2) = a.tracker.confidence();
+            *result.add(3) = a.dynamics.gain;
+        }
         status
     })
 }

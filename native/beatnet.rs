@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Streaming inference for Mojtaba Heydari's BeatNet model 1. See models/README.md.
+// Streaming beat detection. See models/README.md for checkpoint details.
 use super::{fft, tempo::Tempo};
 
 // Android ARM64 uses IEEE 754 little-endian f32. The array sizes enforce
@@ -10,6 +10,11 @@ static WEIGHTS: [f32; 402325] = unsafe {
     // Every bit pattern is valid for f32 and transmute is by value.
     std::mem::transmute(*include_bytes!("../models/beatnet-1.f32"))
 };
+
+#[path = "live.rs"]
+mod live;
+#[path = "beat_particles.rs"]
+mod particles;
 
 fn dot(a: &[f32], b: &[f32]) -> f32 {
     // Independent accumulators allow vectorization without fast-math.
@@ -127,7 +132,7 @@ impl Features {
             kernel, re: vec![0.; PAD], im: vec![0.; PAD], bins, previous: [0.; 136] }
     }
 
-    fn frame(&mut self, samples: &[i16]) -> [f32; 272] {
+    fn resample(&mut self, samples: &[i16]) {
         self.pcm.copy_within(960.., 0);
         for (x, &v) in self.pcm[TAPS..].iter_mut().zip(samples) { *x = v as f32 / 32768.; }
         self.signal.copy_within(HOP.., 0);
@@ -136,6 +141,10 @@ impl Features {
             let k = pos/147;
             self.signal[N-HOP+j] = dot(&self.taps[pos%147], &self.pcm[k..k+TAPS]);
         }
+    }
+
+    fn frame(&mut self, samples: &[i16]) -> [f32; 272] {
+        self.resample(samples);
         self.re.fill(0.);
         self.im.fill(0.);
         for i in 0..N {
@@ -185,7 +194,8 @@ mod tests {
     }
     #[test]
     fn model_separates_beats_from_between_beat_frames() {
-        let mut listener = Listener::new();
+        for mode in [2, 4] {
+        let mut listener = Listener::new(mode);
         let mut peak = 0f32;
         let mut trough = 1f32;
         let mut pulses = 0;
@@ -197,16 +207,22 @@ mod tests {
                     + 0.55*(-26.*phase).exp()*(std::f64::consts::TAU*65.*phase).sin();
                 (v*32000.) as i16
             });
-            let mut result = [0.;5];
-            listener.process(&pcm, 60, 0, &mut result);
+            let mut result = [0.;7];
+            listener.process(&pcm, 60, 0, if mode==4 {100} else {50}, &mut result);
+            assert!(result[5].is_finite() && result[5] > 0.);
             if tick > 200 {
                 peak = peak.max(result[3]);
                 trough = trough.min(result[3]);
                 if result[0] > 0. { pulses += 1; }
             }
         }
+        let mut idle = [0.;7];
+        for _ in 0..66 { listener.process(&[0;960], 60, 0, 100, &mut idle); }
+        assert_eq!(idle[5], 0., "idle inference should be skipped");
+        eprintln!("mode={mode} range={trough}..{peak} pulses={pulses}");
         assert!(peak > 0.8 && trough < 0.1, "activation range {trough}..{peak}");
         assert!((6..=10).contains(&pulses), "{pulses} motions");
+        }
     }
 
     #[test]
@@ -225,124 +241,81 @@ mod tests {
     }
 }
 
-// Independent 16 ms windows check for half-time estimates on fast tracks.
-struct Guide {
-    detector: super::Analyzer,
-    window: [u8; 1024],
-    filled: usize,
-    tick: u64,
-    bpm: i32,
-}
-
-impl Guide {
-    fn new() -> Self {
-        Self { detector: super::Analyzer::new(1024,48000), window: [128;1024],
-            filled: 256, tick: 0, bpm: 0 }
-    }
-
-    fn feed(&mut self, pcm: &[i16], sensitivity: i32, offset: i32) -> [f32; 2] {
-        let mut pulse = [0.;2];
-        for &sample in pcm {
-            self.window[self.filled] = (128 + ((sample as i32+128)>>8)).min(255) as u8;
-            self.filled += 1;
-            if self.filled != self.window.len() { continue; }
-            let mut beat = [0.;2];
-            self.tick += 1;
-            self.bpm = self.detector.push(&self.window, self.tick,
-                ((sensitivity.clamp(0,100)+5)/10) as u8, offset, &mut beat);
-            if beat[0] > 0. { pulse = beat; }
-            self.window.copy_within(768..,0);
-            self.filled = 256;
-        }
-        pulse
-    }
-}
-
 struct Listener {
-    guide: Guide,
+    model: i32,
+    dynamics: super::loudness::Meter,
+    cascade: Option<particles::Cascade>,
+    live: Option<live::Live>,
     last_motion: u64,
     features: Features,
     net: Network,
     tempo: Tempo,
-    prev: [f32; 3],
-    before: f32,
     frames: u64,
     silent: usize,
     level: f32,
-    average: f32,
 }
 
 impl Listener {
-    fn new() -> Self {
-        Self { guide: Guide::new(), last_motion: 0, features: Features::new(), net: Network::new(), tempo: Tempo::default(),
-            prev: [0.;3], before: 0., frames: 0, silent: 0, level: 0., average: 0. }
+    fn new(model:i32) -> Self {
+        Self { model, dynamics: super::loudness::Meter::new(), cascade: (model == 2).then(particles::Cascade::new),
+            live: (model==4).then(live::Live::new),
+            last_motion: 0, features: Features::new(),
+            net: Network::new(), tempo: Tempo::default(),
+            frames: 0, silent: 0, level: 0. }
     }
 
-    fn process(&mut self, pcm: &[i16], sensitivity: i32, offset: i32, result: &mut [f32; 5]) -> i32 {
+    fn process(&mut self, pcm: &[i16], sensitivity: i32, offset: i32, filter: i32, result: &mut [f32; 7]) -> i32 {
         result.fill(0.);
+        result[6] = 1.;
         let rms = (pcm.iter().map(|&v| (v as f32 / 32768.).powi(2)).sum::<f32>() / 960.).sqrt();
         if rms < 0.0005 {
             self.silent += 1;
             if self.silent >= 65 {
                 if self.silent == 65 {
-                    self.net.hidden = [[0.;150];2];
-                    self.net.cell = [[0.;150];2];
-                    self.tempo = Tempo::default();
-                    self.frames = 0;
-                    self.guide = Guide::new();
-                    self.last_motion = 0;
-                    self.level = 0.;
-                    self.prev = [0.;3];
-                    self.before = 0.;
-                    self.average = 0.;
+                    *self=Self::new(self.model);
+                    self.silent=65;
                 }
                 return 0;
             }
         } else { self.silent = 0; }
         self.frames += 1;
         self.level = rms.max(self.level * 0.92);
-        let features = self.features.frame(pcm);
-        let prob = self.net.predict(&features);
-        let p = prob[0]+prob[1];
-        result[3] = p;
-        result[4] = prob[1];
-        let last = self.prev[0]+self.prev[1];
         let sense = sensitivity.clamp(0,100) as f32 / 100.;
-        let threshold = (0.34 - 0.30*sense).max(self.average*1.35);
-        self.average += 0.035*(p-self.average);
-        let peak = self.frames >= 6 && self.silent < 6 && last > threshold
-            && last >= self.before && last > p;
-        let accent = if self.prev[1] > self.prev[0] { 1.20 } else { 1. };
+        let (prob, filtered) = if let Some(live)=&mut self.live {
+            self.features.resample(pcm);
+            live.process(&self.features.signal,sense,filter,&mut result[5])
+        } else {
+            let features = self.features.frame(pcm);
+            let start = std::time::Instant::now();
+            let prob = self.net.predict(&features);
+            result[5] = start.elapsed().as_secs_f32() * 1000.;
+            let hit=self.cascade.as_mut().and_then(|pf| pf.process(prob,sense,filter));
+            (prob,hit)
+        };
+        result[3] = prob[0] + prob[1];
+        let (last,down) = filtered.unwrap_or_default();
+        let delay = if self.model == 4 { 23 } else { 32 };
+        result[4] = if down { last } else { 0. };
+        let peak = filtered.is_some() && self.frames >= 6 && self.silent < 6;
+        result[6] = self.dynamics.push(pcm.iter().map(|&v| v as f32 / 32768.), peak);
+        let accent = if down { 1.20 } else { 1. };
         let strength = accent * (0.45 + 0.65*last) *
             (0.45 + 0.65*(self.level/0.20).min(1.).sqrt());
-        self.before = last;
-        self.prev = prob;
         let mut beat = [0.; 2];
-        // Account for the centered 64 ms window and one frame of peak lookahead.
-        let status = self.tempo.push(self.frames as f64 * 0.020,
-            peak.then_some((last as f64, strength)), offset + 52, &mut beat);
-        let guide_beat = self.guide.feed(pcm, sensitivity, offset);
+        // Compensate for the selected analysis window and detector lookahead.
+        let short_gap = self.model == 4 && filter < 100;
+        let status = self.tempo.push_filtered(self.frames as f64 * 0.020,
+            peak.then_some((last as f64, strength)), offset + delay, &mut beat, short_gap);
         if self.silent as f64 * 0.020 > self.tempo.silence_limit() || self.level < 0.0005 {
             return 0;
         }
-        let guide_score = self.guide.detector.tracker.confidence();
-        let double = status > 0 && self.guide.bpm >= 150
-            && (self.guide.bpm - 2*status).abs() <= 5;
-        let use_guide = self.guide.bpm > 0 && guide_score >= 0.90 && (double || status < 0);
-        let bpm = if use_guide {
-            beat = guide_beat;
-            if self.prev[1] > 0.5 { beat[0] *= 1.2; }
-            result[2] = guide_score;
-            self.guide.bpm
-        } else {
-            result[2] = self.tempo.confidence();
-            status
-        };
-        if beat[0] > 0. && self.frames - self.last_motion >= 8 {
+        result[2] = self.tempo.confidence();
+        let min_frames = if short_gap { (filter.clamp(20, 80) as u64 + 10) / 20 } else { 8 };
+        if beat[0] > 0. && self.frames - self.last_motion >= min_frames {
             self.last_motion = self.frames;
             result[..2].copy_from_slice(&beat);
         }
-        bpm
+        status
     }
 }
 
@@ -352,11 +325,16 @@ thread_local! {
 
 // One listener per capture worker. Its recurrent state dies with the thread.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn analyze_neural(pcm: *const i16, sensitivity: i32, offset: i32,
+pub unsafe extern "C" fn analyze_neural(pcm: *const i16, model: i32, filter: i32, sensitivity: i32, offset: i32,
                                         out: *mut f32) -> i32 {
+    if !matches!(model, 2 | 4) { return -2; }
     let samples = unsafe { std::slice::from_raw_parts(pcm, 960) };
-    let result = unsafe { &mut *out.cast::<[f32;5]>() };
-    LISTENER.with(|slot| slot.borrow_mut().get_or_insert_with(Listener::new).process(samples, sensitivity, offset, result))
+    let result = unsafe { &mut *out.cast::<[f32;7]>() };
+    LISTENER.with(|slot| {
+        let mut state=slot.borrow_mut();
+        if state.as_ref().is_some_and(|s| s.model!=model) { *state=None; }
+        state.get_or_insert_with(|| Listener::new(model)).process(samples,sensitivity,offset,filter,result)
+    })
 }
 
 pub(super) fn reset() {

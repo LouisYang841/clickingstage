@@ -73,13 +73,20 @@ impl Tempo {
 
     pub(super) fn push(&mut self, t: f64, onset: Option<(f64, f32)>, offset: i32,
                        beat: &mut [f32; 2]) -> i32 {
+        self.push_filtered(t, onset, offset, beat, false)
+    }
+
+    // Live already applied its own cooldown. A shorter user setting should
+    // also reach the tempo estimator and pre-lock motion without extra gates.
+    pub(super) fn push_filtered(&mut self, t: f64, onset: Option<(f64, f32)>, offset: i32,
+                                beat: &mut [f32; 2], short_gap: bool) -> i32 {
         let last = self.hits.back().copied();
         let gap = last.map_or(10., |h| t - h.time);
         let mut attack = None;
         if let Some((weight, strength)) = onset {
             // Collect more candidate hits than visible nods. Merge a transient's
             // trailing edge without hiding a genuine 220 BPM kick.
-            if gap >= 0.128 {
+            if short_gap || gap >= 0.128 {
                 let h = Hit { time: t, weight, strength };
                 self.hits.push_back(h);
                 attack = Some(h);
@@ -159,7 +166,7 @@ impl Tempo {
         }
         let delay = (self.recent_gap * 0.60).clamp(0.17, 0.46);
         if let Some(h) = attack {
-            if since >= delay || (since >= 0.24 && h.weight > 0.85) {
+            if short_gap || since >= delay || (since >= 0.24 && h.weight > 0.85) {
                 *beat = [h.strength, if since > 1.25 { 0.5 } else { since as f32 }];
                 self.last_sent = Some(t);
             }
