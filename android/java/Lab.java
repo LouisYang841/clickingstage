@@ -3,6 +3,7 @@ package local.whalelab;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.*;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
@@ -25,10 +26,15 @@ public class Lab extends Activity {
     FrameLayout stage;
     String preferenceKey;
     int mask, fx, fy;
+    boolean draggingOverlay, displayChanged;
+    DisplayManager.DisplayListener displayListener;
     int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
     void closePet() {
+        unregisterDisplayListener();
+        draggingOverlay = false;
+        displayChanged = false;
         if (floating != null) {
             Player old = floating;
             Reports.guard(this, tr(R.string.close_failed), () -> getWindowManager().removeView(old));
@@ -36,6 +42,37 @@ public class Lab extends Activity {
             music.sync();
             toggle.setText(tr(R.string.show_pet));
         }
+    }
+    void registerDisplayListener() {
+        if (displayListener != null)
+            return;
+        DisplayManager dm = getApplicationContext().getSystemService(DisplayManager.class);
+        if (dm == null)
+            return;
+        displayListener = new DisplayManager.DisplayListener() {
+            public void onDisplayAdded(int displayId) {}
+            public void onDisplayRemoved(int displayId) {}
+            public void onDisplayChanged(int displayId) {
+                if (floating == null)
+                    return;
+                Display attached = floating.getDisplay();
+                if (attached != null && attached.getDisplayId() != displayId)
+                    return;
+                if (draggingOverlay)
+                    displayChanged = true;
+                else
+                    reclampOverlay();
+            }
+        };
+        dm.registerDisplayListener(displayListener, new Handler(Looper.getMainLooper()));
+    }
+    void unregisterDisplayListener() {
+        if (displayListener == null)
+            return;
+        DisplayManager dm = getApplicationContext().getSystemService(DisplayManager.class);
+        if (dm != null)
+            dm.unregisterDisplayListener(displayListener);
+        displayListener = null;
     }
     void rebuild() {
         boolean show = floating != null;
@@ -48,9 +85,32 @@ public class Lab extends Activity {
         if (show)
             togglePet();
     }
-    // The overlay belongs to the whole display, even if the activity is split-screen.
+    // The overlay belongs to the whole display, even if the activity is split-screen
+    // or paused in another orientation in the background.
+    Display overlayDisplayDevice() {
+        DisplayManager dm = getApplicationContext().getSystemService(DisplayManager.class);
+        if (dm == null)
+            return null;
+        Display attached = floating != null ? floating.getDisplay() : null;
+        int id = attached != null ? attached.getDisplayId() : Display.DEFAULT_DISPLAY;
+        if (attached == null && Build.VERSION.SDK_INT >= 30) {
+            Display own = getDisplay();
+            if (own != null)
+                id = own.getDisplayId();
+        }
+        Display d = dm.getDisplay(id);
+        return d != null ? d : dm.getDisplay(Display.DEFAULT_DISPLAY);
+    }
+
     @SuppressWarnings("deprecation")
     Rect overlayDisplay() {
+        Display display = overlayDisplayDevice();
+        if (display != null) {
+            Point size = new Point();
+            display.getRealSize(size);
+            if (size.x > 0 && size.y > 0)
+                return new Rect(0, 0, size.x, size.y);
+        }
         WindowManager wm = getWindowManager();
         if (Build.VERSION.SDK_INT >= 30)
             return wm.getMaximumWindowMetrics().getBounds();
@@ -64,6 +124,20 @@ public class Lab extends Activity {
         fy = OverlayBounds.position(y, display.height(), view.base);
         w.x = fx - view.padX;
         w.y = fy - view.padY;
+    }
+
+    void reclampOverlay() {
+        if (floating == null || draggingOverlay)
+            return;
+        WindowManager.LayoutParams w = (WindowManager.LayoutParams) floating.getLayoutParams();
+        if (w == null)
+            return;
+        int prevX = w.x, prevY = w.y;
+        place(floating, w, overlayDisplay(), fx, fy);
+        if (w.x != prevX || w.y != prevY) {
+            Reports.guard(this, tr(R.string.move_failed),
+                () -> getWindowManager().updateViewLayout(floating, w));
+        }
     }
 
     Player player(WindowManager.LayoutParams w) {
@@ -82,7 +156,11 @@ public class Lab extends Activity {
                         v.getParent().requestDisallowInterceptTouchEvent(true);
                         x = rx;
                         y = ry;
-                        if (w != null) bounds = overlayDisplay();
+                        if (w != null) {
+                            bounds = overlayDisplay();
+                            draggingOverlay = true;
+                            displayChanged = false;
+                        }
                         left = fx;
                         top = fy;
                         gesture = Gesture.TAP;
@@ -94,6 +172,10 @@ public class Lab extends Activity {
                             view.event(5, e.getX() - view.padX, e.getY() - view.padY);
                         else if (gesture == Gesture.LIFT) {
                             view.event(3, rx, ry);
+                            if (w != null && displayChanged) {
+                                bounds = overlayDisplay();
+                                displayChanged = false;
+                            }
                             place(view, w, bounds, left + Math.round(dx), top + Math.round(dy));
                             Reports.guard(Lab.this, tr(R.string.move_failed),
                                 () -> getWindowManager().updateViewLayout(v, w));
@@ -101,6 +183,13 @@ public class Lab extends Activity {
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
+                        if (w != null) {
+                            boolean needReclamp = displayChanged;
+                            draggingOverlay = false;
+                            displayChanged = false;
+                            if (needReclamp && gesture != Gesture.LIFT)
+                                reclampOverlay();
+                        }
                         if (gesture == Gesture.LIFT)
                             getPreferences(0).edit().putInt("petX", fx).putInt("petY", fy).apply();
                         int end = gesture == Gesture.LIFT ? 4 : 6;
@@ -196,6 +285,7 @@ public class Lab extends Activity {
         try {
             getWindowManager().addView(f, w);
             floating = f;
+            registerDisplayListener();
             music.sync();
             toggle.setText(tr(R.string.hide_pet));
         } catch (WindowManager.BadTokenException | SecurityException ex) {
@@ -552,6 +642,7 @@ public class Lab extends Activity {
         super.onConfigurationChanged(config);
         if (home != null)
             refreshLanguage(language.current(this));
+        reclampOverlay();
     }
 
     void updateLanguageButton() {
