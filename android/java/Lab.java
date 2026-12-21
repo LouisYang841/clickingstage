@@ -58,10 +58,7 @@ public class Lab extends Activity {
                 Display attached = floating.getDisplay();
                 if (attached != null && attached.getDisplayId() != displayId)
                     return;
-                if (draggingOverlay)
-                    displayChanged = true;
-                else
-                    reclampOverlay();
+                reclampOverlay();
             }
         };
         dm.registerDisplayListener(displayListener, new Handler(Looper.getMainLooper()));
@@ -127,8 +124,12 @@ public class Lab extends Activity {
     }
 
     void reclampOverlay() {
-        if (floating == null || draggingOverlay)
+        if (floating == null)
             return;
+        if (draggingOverlay) {
+            displayChanged = true;
+            return;
+        }
         WindowManager.LayoutParams w = (WindowManager.LayoutParams) floating.getLayoutParams();
         if (w == null)
             return;
@@ -184,10 +185,10 @@ public class Lab extends Activity {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         if (w != null) {
-                            boolean needReclamp = displayChanged;
+                            boolean needReclamp = OverlayBounds.recheckOnEnd(gesture, displayChanged);
                             draggingOverlay = false;
                             displayChanged = false;
-                            if (needReclamp && gesture != Gesture.LIFT)
+                            if (needReclamp)
                                 reclampOverlay();
                         }
                         if (gesture == Gesture.LIFT)

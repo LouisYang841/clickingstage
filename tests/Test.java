@@ -23,6 +23,19 @@ public class Test {
             }
         }
         System.out.println("Full display edges and offscreen limits passed");
+        // Rotate after the last MOVE, then release or cancel at the old right edge.
+        Gesture lifted = Gesture.TAP.move(true, 0, -20);
+        for (boolean notified : new boolean[]{true, false}) {
+            int x = OverlayBounds.position(2750, 3000, 500);
+            if (OverlayBounds.recheckOnEnd(lifted, notified))
+                x = OverlayBounds.position(x, 2120, 500);
+            if (x != 1870) throw new AssertionError("Lift ended outside rotated display");
+        }
+        for (Gesture other : new Gesture[]{Gesture.TAP, Gesture.PAT}) {
+            if (!OverlayBounds.recheckOnEnd(other, true) || OverlayBounds.recheckOnEnd(other, false))
+                throw new AssertionError("Unexpected bounds refresh for " + other);
+        }
+        System.out.println("Rotation without a final move passed");
         if (!new java.io.File(args[0]).mkdir())
             throw new AssertionError("Tests require a fresh directory");
         if (Motion.load(args[0], -1, new Test()) < 1 || verify() != 180)
