@@ -68,7 +68,7 @@ impl Cascade {
             meter:vec![vec![0.9,0.95,1.],vec![0.05,0.95,1.],vec![0.05,0.1,1.]],
             stability:-1,since:100,last_down:false }
     }
-    pub(super) fn process(&mut self,p:[f32;3],sense:f32,stability:i32)->Option<(f32,bool)> {
+    pub(super) fn process(&mut self,p:[f32;3],sense:f32,stability:i32)->Option<(f32,f32)> {
         let stability=stability.clamp(0,100);
         if self.stability!=stability {
             self.stability=stability;
@@ -108,7 +108,7 @@ impl Cascade {
         for x in &self.bar.points { votes[(x.period*4-4+x.phase) as usize]+=1; }
         let best=(4..16).max_by_key(|&i| votes[i]).unwrap();
         self.last_down=!self.last_down && best%4==0 && p[1]>0.4;
-        Some((hit,self.last_down))
+        Some((hit, if self.last_down { p[1] } else { 0. }))
     }
 }
 

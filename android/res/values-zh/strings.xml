@@ -109,6 +109,8 @@
     <string name="no_character">未加载角色</string>
     <string name="music">音乐律动</string>
     <string name="music_stability">节奏稳定性</string>
+    <string name="spectrum_suppression">中高频抑制</string>
+    <string name="spectrum_hint">调高可减少人声和镲片误触，调低更容易跟上军鼓。</string>
     <string name="music_spacing">最短拍间隔</string>
     <string name="stability_hint">调高可减少节奏跳变，调低能更快跟上变速。</string>
     <string name="spacing_hint">20 ms 关闭额外间隔限制。调高可减少人声误触，过高可能漏掉快拍。</string>
@@ -124,6 +126,8 @@
     <string name="dynamics_collapse">收起  ▴</string>
     <string name="reset_dynamics">重置力度设置</string>
     <string name="dynamics_hint">低频强调越高，底鼓越有力。短采样突出瞬间冲击，长采样更平稳。回看范围过长可能带入上一拍。力度跟随为 0% 时，这三项不生效。</string>
+    <string name="downbeat_boost">小节重音增强</string>
+    <string name="downbeat_hint">让角色在每小节第一拍点头更明显。调到 0% 可关闭增强，不影响力度跟随。</string>
     <string name="beat_dynamics">力度跟随</string>
     <string name="music_spectrum">频谱分析</string>
     <string name="music_wait">等待播放音频 · 部分播放器或设备可能不支持</string>

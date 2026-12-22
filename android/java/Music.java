@@ -38,12 +38,13 @@ final class Music {
     private final TextView status;
     private final int[] labels = {R.string.sensitivity, R.string.amplitude, R.string.beat_offset,
         R.string.music_stability, R.string.music_spacing, R.string.beat_dynamics,
-        R.string.bass_boost, R.string.energy_window, R.string.energy_search};
+        R.string.bass_boost, R.string.energy_window, R.string.energy_search, R.string.downbeat_boost,
+        R.string.spectrum_suppression};
     private final String[] keys = {"musicSense", "musicAmplitude", "musicOffset", "musicStability", "musicSpacing", "beatDynamics",
-        "beatBass", "energyWindow5ms", "energySearch10ms"};
+        "beatBass", "energyWindow5ms", "energySearch10ms", "downbeatBoost", "spectrumSuppression"};
     private final TextView[] names = new TextView[labels.length];
     private final SeekBar[] sliders = new SeekBar[labels.length];
-    private volatile int sensitivity, offset, stability, spacing;
+    private volatile int sensitivity, offset, stability, spacing, suppression;
     private final LinearLayout advanced, dynamicsPanel;
     private final TextView dynamicsTitle, dynamicsAction;
     private boolean dynamicsExpanded;
@@ -51,9 +52,9 @@ final class Music {
     private final Button resetFilter, resetMotion, resetDynamics;
     private final TextView dynamicsHint;
     private static final int DEFAULT_AMPLITUDE = 100, DEFAULT_OFFSET = 0;
-    private static final int[] DYNAMICS_DEFAULTS = {65, 50, 10, 10};
+    private static final int[] DYNAMICS_DEFAULTS = {65, 50, 10, 10, 50};
     private volatile int durationMs, searchMs, bass;
-    private volatile float amplitude, dynamics;
+    private volatile float amplitude, dynamics, downbeatBoost;
     private volatile Capture capture;
     private volatile boolean visible;
     private final Waveform wave;
@@ -113,12 +114,13 @@ final class Music {
         home.add(controls, advanced, -2, 0);
         slider(3, 0, 100, 50);
         slider(4, 1, 20, 5);
+        slider(10, 0, 100, 50);
         filterHint = home.text("", 13, Home.MUTED, false);
         home.add(advanced, filterHint, -2, 0);
         resetFilter = home.button("", false);
         home.add(advanced, resetFilter, 40, 6);
         resetFilter.setOnClickListener(v -> {
-            int index = selectedModel == BeatBudget.LIVE ? 4 : 3;
+            int index = filterIndex();
             int initial = index == 4 ? 5 : 50;
             sliders[index].setProgress(initial);
             sliders[0].setProgress(60);
@@ -162,6 +164,7 @@ final class Music {
         slider(6, 0, 100, DYNAMICS_DEFAULTS[1]);
         slider(7, 4, 16, DYNAMICS_DEFAULTS[2]); // 20–80 ms
         slider(8, 8, 18, DYNAMICS_DEFAULTS[3]); // 80–180 ms
+        slider(9, 0, 100, DYNAMICS_DEFAULTS[4]);
         dynamicsHint = home.text("", 13, Home.MUTED, false);
         home.add(dynamicsPanel, dynamicsHint, -2, 4);
         resetDynamics = home.button("", false);
@@ -196,10 +199,17 @@ final class Music {
 
     View view() { return panel; }
 
+    private static final int[] FILTER_SLIDERS = {3, 4, 10};
+
+    private int filterIndex() {
+        if (selectedModel == BeatBudget.SPECTRUM) return 10;
+        return selectedModel == BeatBudget.LIVE ? 4 : 3;
+    }
+
     private void slider(int i, int min, int max, int initial) {
         names[i] = home.text("", 14, Home.INK, true);
         SeekBar bar = sliders[i] = home.slider(min, max, prefs.getInt(keys[i], initial), "");
-        LinearLayout group = i >= 5 ? dynamicsPanel : (i == 3 || i == 4 ? advanced : controls);
+        LinearLayout group = i < 3 ? controls : (i == 3 || i == 4 || i == 10 ? advanced : dynamicsPanel);
         TextView value = home.control(group, names[i], bar);
         SeekBar.OnSeekBarChangeListener listener = new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int n, boolean user) {
@@ -216,6 +226,8 @@ final class Music {
                 if (i == 6) bass = n;
                 if (i == 7) durationMs = n * stepMs;
                 if (i == 8) searchMs = n * stepMs;
+                if (i == 9) downbeatBoost = n / 100f;
+                if (i == 10) suppression = n;
                 if (user) prefs.edit().putInt(keys[i], n).apply();
             }
             public void onStartTrackingTouch(SeekBar s) {}
@@ -296,18 +308,22 @@ final class Music {
             options[i].setChecked(i == index);
             options[i].setTextColor(i == index ? Home.VIOLET : Home.INK);
         }
-        advanced.setVisibility(selectedModel == BeatBudget.SPECTRUM ? View.GONE : View.VISIBLE);
-        boolean live = selectedModel == BeatBudget.LIVE;
-        for (int i = 3; i <= 4; ++i) {
-            int visibility = (i == 4) == live ? View.VISIBLE : View.GONE;
+        int filter = filterIndex();
+        for (int i : FILTER_SLIDERS) {
+            int visibility = i == filter ? View.VISIBLE : View.GONE;
             ((View)names[i].getParent()).setVisibility(visibility);
             sliders[i].setVisibility(visibility);
         }
-        filterHint.setText(host.tr(live ? R.string.spacing_hint : R.string.stability_hint));
+        filterHint.setText(host.tr(filter == 10 ? R.string.spectrum_hint
+                : filter == 4 ? R.string.spacing_hint : R.string.stability_hint));
         resetFilter.setText(host.tr(R.string.reset_filter));
         resetMotion.setText(host.tr(R.string.reset_motion));
         resetDynamics.setText(host.tr(R.string.reset_dynamics));
-        dynamicsHint.setText(host.tr(R.string.dynamics_hint));
+        boolean hasDownbeat = selectedModel != BeatBudget.SPECTRUM;
+        ((View)names[9].getParent()).setVisibility(hasDownbeat ? View.VISIBLE : View.GONE);
+        sliders[9].setVisibility(hasDownbeat ? View.VISIBLE : View.GONE);
+        dynamicsHint.setText(host.tr(R.string.dynamics_hint)
+                + (hasDownbeat ? "\n" + host.tr(R.string.downbeat_hint) : ""));
         toggle.setText("♫  " + host.tr(R.string.music));
         controls.setVisibility(toggle.isChecked() ? View.VISIBLE : View.GONE);
         for (int i = 0; i < labels.length; i++) {
@@ -565,7 +581,7 @@ final class Music {
             long start = System.nanoTime();
             int filter = model == BeatBudget.LIVE ? spacing : stability;
             int detected = neural ? Motion.neural(input.hop, model, filter, sensitivity, offset, beat)
-                    : Motion.analyze(samples, PlaybackInput.RATE, tick, sensitivity, offset, beat);
+                    : Motion.analyze(samples, PlaybackInput.RATE, tick, sensitivity, suppression, offset, beat);
             long elapsed = System.nanoTime() - start;
             if (detected < -1)
                 throw new IllegalStateException("Unsupported audio format: " + PlaybackInput.RATE + " Hz, " + samples.length);
@@ -576,7 +592,7 @@ final class Music {
             boolean wasMissing = missing;
             float rms = meter(tick, strength > 0);
             if (capture != this) return;
-            Motion.beat(strength, interval, scaled, detected, rms, neural ? beat[4] : 0, neural);
+            Motion.beat(strength, interval, scaled, detected, rms, neural ? beat[4] * downbeatBoost : 0, neural);
             boolean flat = missing;
             int score = Math.round(100 * beat[2]);
             if (lastStatus != detected || score != lastConfidence || wasMissing != flat) {

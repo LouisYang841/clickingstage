@@ -109,6 +109,8 @@
     <string name="no_character">No character loaded</string>
     <string name="music">Music sync</string>
     <string name="music_stability">Tempo stability</string>
+    <string name="spectrum_suppression">Mid/high suppression</string>
+    <string name="spectrum_hint">Raise to reduce triggers from vocals and cymbals. Lower to follow snares more easily.</string>
     <string name="music_spacing">Minimum beat gap</string>
     <string name="stability_hint">Higher resists tempo jumps. Lower follows tempo changes faster.</string>
     <string name="spacing_hint">20 ms disables extra spacing. Raise to reduce vocal triggers. High values may skip fast beats.</string>
@@ -124,6 +126,8 @@
     <string name="dynamics_collapse">Collapse  ▴</string>
     <string name="reset_dynamics">Reset beat dynamics</string>
     <string name="dynamics_hint">Bass emphasis gives kicks more weight. Short windows highlight sharp hits. Longer ones smooth them out. A wide search can include the previous beat. These settings have no effect at 0% beat dynamics.</string>
+    <string name="downbeat_boost">Downbeat emphasis</string>
+    <string name="downbeat_hint">Nod more on the first beat of each bar. Set to 0% to turn off emphasis without changing beat dynamics.</string>
     <string name="beat_dynamics">Beat dynamics</string>
     <string name="music_spectrum">Spectrum</string>
     <string name="music_wait">Waiting for audio · Some players or devices may be unsupported</string>

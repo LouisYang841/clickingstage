@@ -295,11 +295,10 @@ impl Listener {
         result[3] = prob[0] + prob[1];
         let (last,down) = filtered.unwrap_or_default();
         let delay = if self.model == 4 { 23 } else { 32 };
-        result[4] = if down { last } else { 0. };
         let peak = filtered.is_some() && self.frames >= 6 && self.silent < 6;
         result[6] = self.dynamics.push(pcm.iter().map(|&v| v as f32 / 32768.), peak);
-        let accent = if down { 1.20 } else { 1. };
-        let strength = accent * (0.45 + 0.65*last) *
+        result[4] = if peak { down } else { 0. };
+        let strength = (0.45 + 0.65*last) *
             (0.45 + 0.65*(self.level/0.20).min(1.).sqrt());
         let mut beat = [0.; 2];
         // Compensate for the selected analysis window and detector lookahead.

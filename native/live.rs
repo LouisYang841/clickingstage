@@ -199,7 +199,7 @@ impl Live {
         Self { mel:Mel::new(),norm,stem,front,embed,bias,layers,gamma,head,head_bias,
             tick:0,recent:[[0.;2];3],beat:0,downbeat:0 }
     }
-    pub(super) fn process(&mut self,signal:&[f32],sense:f32,cooldown:i32, inference_ms:&mut f32) -> ([f32;3],Option<(f32,bool)>) {
+    pub(super) fn process(&mut self,signal:&[f32],sense:f32,cooldown:i32, inference_ms:&mut f32) -> ([f32;3],Option<(f32,f32)>) {
         let mut x=self.mel.frame(signal);
         let start = std::time::Instant::now();
         self.norm.apply(&mut x);
@@ -225,7 +225,7 @@ impl Live {
         ([p-db,db,1.-p],self.peaks(logits,sense,(cooldown.clamp(20,400) as usize+10)/20))
     }
     // Shifted causal local maximum. Standard checkpoint predicts one frame ahead.
-    fn peaks(&mut self,logits:[f32;2],sense:f32,cooldown:usize)->Option<(f32,bool)> {
+    fn peaks(&mut self,logits:[f32;2],sense:f32,cooldown:usize)->Option<(f32,f32)> {
         self.recent.rotate_left(1);
         self.recent[2]=logits;
         let peak=self.recent[1][0];
@@ -234,15 +234,33 @@ impl Live {
             return None;
         }
         self.beat=self.tick;
-        let down=(self.downbeat==0 || self.tick-self.downbeat>=2*cooldown) && self.recent.iter().any(|x| x[1]>=threshold);
-        if down { self.downbeat=self.tick; }
-        Some((sigmoid(peak),down))
+        // The downbeat prediction can lead or trail the beat peak by one frame.
+        let db = self.recent.iter().map(|x| x[1]).fold(f32::NEG_INFINITY, f32::max);
+        let score = sigmoid(peak);
+        let down = if db >= threshold && (self.downbeat == 0 || self.tick-self.downbeat >= 2*cooldown) {
+            self.downbeat = self.tick;
+            sigmoid(db).min(score)
+        } else { 0. };
+        Some((score,down))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn downbeat_uses_matched_confidence_and_respects_cooldown() {
+        let mut live = Live::new();
+        let mut hits = Vec::new();
+        for t in 1..=16 {
+            live.tick = t;
+            let beat = if matches!(t, 4 | 7 | 10 | 13) { 5. } else { -5. };
+            let db = match t { 3 | 7 => 1.5, 11 => 3., _ => -5. };
+            if let Some((_, down)) = live.peaks([beat, db], 0.6, 2) { hits.push(down); }
+        }
+        assert_eq!(hits, [sigmoid(1.5), 0., sigmoid(3.), 0.]);
+    }
+
     #[test]
     fn short_cooldown_preserves_separate_peaks_but_merges_plateaus() {
         for (gap, expected) in [(1, 3), (2, 3), (3, 2), (5, 1)] {

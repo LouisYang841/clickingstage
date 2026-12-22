@@ -16,7 +16,7 @@ final class Motion {
     static native void setDynamics(int durationMs, int searchMs, int bass);
     static native void resetAnalyzer();
     static native int neural(short[] pcm, int model, int filter, int sensitivity, int offset, float[] beat);
-    static native int analyze(byte[] wave, int rate, long tick, int sensitivity, int offset, float[] beat);
+    static native int analyze(byte[] wave, int rate, long tick, int sensitivity, int suppression, int offset, float[] beat);
     static native void beat(float strength, float interval, float amplitude,
                             int bpm, float rms, float downbeat, boolean filtered);
     static native int init(int pixels, int mask);

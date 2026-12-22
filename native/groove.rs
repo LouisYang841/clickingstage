@@ -40,7 +40,7 @@ impl Signal {
         let level = (rms / 0.24).clamp(0., 1.).sqrt();
         let rise = (level - self.level - 0.09).max(0.);
         self.transient = (self.transient * (-dt/0.085).exp()).max(rise);
-        self.accent = (self.accent * (-dt/0.145).exp()).max(downbeat.clamp(0.,1.));
+        self.accent = (self.accent * (-dt/0.145).exp()).max(level * downbeat.clamp(0.,1.));
         let tau = if level > self.level { 0.030 } else { 0.145 };
         self.level += (level - self.level) * (1. - (-dt/tau).exp());
         if bpm < 0 { self.locked = false; }
@@ -126,7 +126,7 @@ impl Drive {
         let mut target = [0.;2];
         if live {
             let silence = (now - s.sound - 0.09).max(0.);
-            let gain = (0.28 + 0.82*s.level + 0.18*s.accent).min(1.22)
+            let gain = (0.28 + 0.82*s.level + 0.36*s.accent).min(1.46)
                 * (-silence/0.085).exp() as f32;
             for i in 0..2 { target[i] = one_shot[i] * gain * (1.-self.mix); }
             if self.mix > 0.001 && !shape.keys.is_empty() {
@@ -235,6 +235,21 @@ mod tests {
             b.advance(i as f64*0.02,s,&shape,[0.;2],true);
         }
         assert!(a.pose[0].abs() < 0.01 && b.pose[0].abs() < 0.01);
+    }
+
+    #[test]
+    fn emphasis_tracks_audio_and_setting_without_changing_pulse() {
+        let accent = |rms, boost| {
+            let mut s = Signal::default();
+            s.update(1., 1., 0.5, 1., 120, rms, boost);
+            assert_eq!(s.strength, 1.);
+            assert_eq!(s.period, 0.5);
+            s.accent
+        };
+        assert_eq!(accent(0., 1.), 0.);
+        assert_eq!(accent(0.24, 0.), 0.);
+        assert!(accent(0.01, 1.) < accent(0.24, 1.));
+        assert_eq!(accent(0.24, 0.5) * 2., accent(0.24, 1.));
     }
 
     #[test]

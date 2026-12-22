@@ -92,10 +92,10 @@ JNIEXPORT jbyteArray JNICALL Java_local_whalelab_Motion_takeDetail(JNIEnv* e, jc
     return bytes;
 }
 
-extern int analyze_music(const unsigned char*, size_t, unsigned, uint64_t, int, int, float*);
+extern int analyze_music(const unsigned char*, size_t, unsigned, uint64_t, int, int, int, float*);
 extern void scene_beat(float, float, float, int, float, float, int);
 JNIEXPORT jint JNICALL Java_local_whalelab_Motion_analyze(JNIEnv* e, jclass c, jbyteArray wave,
-    jint rate, jlong tick, jint sense, jint offset, jfloatArray result) {
+    jint rate, jlong tick, jint sense, jint suppression, jint offset, jfloatArray result) {
     int n = (*e)->GetArrayLength(e, wave);
     if (n < 128 || n > 4096 || (n & (n - 1)) || rate < 8000 || rate > 384000 ||
         (*e)->GetArrayLength(e, result) < 2) return -2;
@@ -103,7 +103,7 @@ JNIEXPORT jint JNICALL Java_local_whalelab_Motion_analyze(JNIEnv* e, jclass c, j
     (*e)->GetByteArrayRegion(e, wave, 0, n, (jbyte*)samples);
     if ((*e)->ExceptionCheck(e)) return -2;
     float beat[4] = {0};
-    int bpm = analyze_music(samples, n, rate, tick, sense, offset, beat);
+    int bpm = analyze_music(samples, n, rate, tick, sense, suppression, offset, beat);
     (*e)->SetFloatArrayRegion(e, result, 0, (*e)->GetArrayLength(e, result) >= 4 ? 4 : (*e)->GetArrayLength(e, result), beat);
     return bpm;
 }

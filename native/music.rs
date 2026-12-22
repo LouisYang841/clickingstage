@@ -23,7 +23,7 @@ struct Analyzer {
     last_frame: Option<u64>,
     tracker: tempo::Tempo,
     dynamics: loudness::Meter,
-    rises: VecDeque<f32>,
+    rises: VecDeque<(f32, f32)>,
     bass_history: VecDeque<f32>,
 }
 
@@ -42,7 +42,7 @@ impl Analyzer {
 
     // Bass transients count most. Subtract a broadband noise floor so that
     // loud high hats and changing background levels do not dominate the grid.
-    fn attack(&mut self, rms: f32, sense: u8) -> Option<(f64, f32)> {
+    fn attack(&mut self, rms: f32, sense: u8, suppression: i32) -> Option<(f64, f32)> {
         let b = self.bands().map(f32::sqrt);
         let bass = (b[0] + 0.75 * b[1] - 0.09 * rms).max(0.);
         let mid = 0.23 * b[2] + 0.12 * b[3];
@@ -62,13 +62,18 @@ impl Analyzer {
         let kick = (energy - baseline).max(0.);
         if self.bass_history.len() == 8 { self.bass_history.pop_front(); }
         self.bass_history.push_back(energy);
-        let rise = (bass + mid + high) / self.level;
+        // Reweight the previous second too, so moving the slider does not
+        // masquerade as an onset. At 50% the original band weights apply.
+        let mix = (100 - suppression.clamp(0, 100)) as f32 / 50.;
+        let bands = (bass / self.level, (mid + high) / self.level);
+        let combine = |&(low, upper): &(f32, f32)| low + mix * upper;
+        let rise = combine(&bands);
         let n = self.rises.len().max(1) as f32;
-        let mean = self.rises.iter().sum::<f32>() / n;
-        let variance = self.rises.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / n;
+        let mean = self.rises.iter().map(combine).sum::<f32>() / n;
+        let variance = self.rises.iter().map(combine).map(|x| (x - mean).powi(2)).sum::<f32>() / n;
         let threshold = mean + (3.25 - 0.18 * sense as f32) * variance.sqrt().max(0.007);
         if self.rises.len() == 64 { self.rises.pop_front(); }
-        self.rises.push_back(rise);
+        self.rises.push_back(bands);
         if self.rises.len() < 2 { return None; }
         let low_attack = kick > 0.058 - 0.003 * sense as f32 && rise > 0.005;
         if rms < 0.004 || (!low_attack && rise < threshold.max(0.03)) { return None; }
@@ -81,7 +86,7 @@ impl Analyzer {
         Some((weight as f64, strength.clamp(0.12, 1.4)))
     }
 
-    fn push(&mut self, wave: &[u8], tick: u64, sense: u8, offset: i32, beat: &mut [f32; 2]) -> i32 {
+    fn push(&mut self, wave: &[u8], tick: u64, sense: u8, suppression: i32, offset: i32, beat: &mut [f32; 2]) -> i32 {
         *beat = [0.; 2];
         let t = tick as f64 * HOP;
         if let Some(last) = self.last_frame {
@@ -114,7 +119,7 @@ impl Analyzer {
             return 0;
         }
         self.level = rms.max(self.level * 0.985).max(0.004);
-        let onset = self.attack(rms, sense);
+        let onset = self.attack(rms, sense, suppression);
         if self.rate == 48000 && n >= 768 {
             self.dynamics.push(wave[n-768..].iter().map(|&v| (v as f32 - 128.) / 128.), onset.is_some());
         }
@@ -128,7 +133,7 @@ thread_local! {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn analyze_music(wave: *const u8, n: usize, rate: u32, tick: u64,
-                                       sense: i32, offset: i32, result: *mut f32) -> i32 {
+                                       sense: i32, suppression: i32, offset: i32, result: *mut f32) -> i32 {
     let samples = unsafe { std::slice::from_raw_parts(wave, n) };
     let beat = unsafe { &mut *result.cast::<[f32; 2]>() };
     INPUT.with(|slot| {
@@ -137,7 +142,7 @@ pub unsafe extern "C" fn analyze_music(wave: *const u8, n: usize, rate: u32, tic
         if a.rate != rate || a.real.len() != n {
             *a = Analyzer::new(n, rate);
         }
-        let status = a.push(samples, tick, ((sense.clamp(0, 100) + 5) / 10) as u8, offset, beat);
+        let status = a.push(samples, tick, ((sense.clamp(0, 100) + 5) / 10) as u8, suppression, offset, beat);
         unsafe {
             *result.add(2) = a.tracker.confidence();
             *result.add(3) = a.dynamics.gain;
@@ -160,7 +165,7 @@ mod tests {
                 }
             }
             let mut beat = [0.; 2];
-            let status = a.push(&wave, tick, 6, 0, &mut beat);
+            let status = a.push(&wave, tick, 6, 50, 0, &mut beat);
             if tick == 20 { assert_eq!(status, -1); }
             assert_eq!(beat[0] > 0., tick == 20);
         }
@@ -180,7 +185,7 @@ mod tests {
             }
             for (idx, a) in [&mut early, &mut late].into_iter().enumerate() {
                 let mut beat = [0.; 2];
-                let status = a.push(&wave, tick, 6, [80, -80][idx], &mut beat);
+                let status = a.push(&wave, tick, 6, 50, [80, -80][idx], &mut beat);
                 if tick == 1000 { assert_eq!(status, -1); }
                 if tick >= 1300 && beat[0] > 0. { pulses[idx].push(tick as f64 * HOP); }
             }
@@ -188,6 +193,23 @@ mod tests {
         assert!(pulses[0].len() >= 5 && pulses[1].len() >= 5);
         let delay = (pulses[1][0] - pulses[0][0]).rem_euclid(0.5);
         assert!((delay - 0.16).abs() < 0.045, "observed {delay} seconds");
+    }
+
+    #[test]
+    fn spectrum_suppression_filters_upper_bands_but_keeps_bass() {
+        let hit = |bin: usize, suppression| {
+            let mut a = Analyzer::new(2048, 48000);
+            a.level = 0.2;
+            a.rises.resize(64, (0., 0.));
+            for (i, sample) in a.real.iter_mut().enumerate() {
+                *sample = 0.2 * (std::f32::consts::TAU * (i * bin) as f32 / 2048.).sin();
+            }
+            a.attack(0.14, 6, suppression)
+        };
+        assert!(hit(3, 100).is_some());
+        assert!(hit(32, 100).is_none());
+        assert!(hit(32, 50).is_some());
+        assert!(hit(32, 0).unwrap().0 > hit(32, 50).unwrap().0);
     }
 
     #[test]
@@ -204,7 +226,7 @@ mod tests {
                 *x = (128. + [15., 110.][idx] * tone).round() as u8;
             }
             let mut beat = [0.; 2];
-            let status = a.push(&wave, tick as u64, 6, 0, &mut beat);
+            let status = a.push(&wave, tick as u64, 6, 50, 0, &mut beat);
             if tick % 500 >= 250 && beat[0] > 0. {
                 assert!((status - 120).abs() <= 2);
                 sums[idx] += beat[0];
@@ -230,7 +252,7 @@ mod tests {
                     *x = if t < 10. { (128. + 100. * tone).round() as u8 } else { 128 };
                 }
                 let mut beat = [0.; 2];
-                let status = a.push(&wave, tick, 6, 0, &mut beat);
+                let status = a.push(&wave, tick, 6, 50, 0, &mut beat);
                 if t > 11. { assert_eq!(status, 0); assert_eq!(beat[0], 0.); }
                 if beat[0] > 0. && t > 5. && t < 10. {
                     assert!((status as f64 - bpm).abs() < 4., "expected {bpm}, got {status}");
