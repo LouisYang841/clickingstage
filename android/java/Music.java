@@ -28,6 +28,7 @@ final class Music {
     private final Switch toggle;
     private static final int[] MODELS = {BeatBudget.LIVE, BeatBudget.BEATNET, BeatBudget.SPECTRUM};
     private final TextView[] averages = new TextView[MODELS.length];
+    private final TextView[] badges = new TextView[MODELS.length];
     private final TextView[] modelHints = new TextView[MODELS.length];
     private final TextView warning;
     private final boolean[] overBudget = new boolean[MODELS.length];
@@ -77,7 +78,11 @@ final class Music {
         home.add(panel, toggle, 48, 0);
         selectedModel = prefs.getInt("musicDetector", BeatBudget.LIVE);
         if (indexOf(selectedModel) < 0) selectedModel = BeatBudget.LIVE;
+        FrameLayout hints = new FrameLayout(host);
+        hints.setPadding(home.dp(8), home.dp(7), home.dp(8), home.dp(7));
+        hints.setBackground(home.bg(0xfff6f6fc, 10));
         for (int i = 0; i < MODELS.length; i++) {
+            final int model = MODELS[i];
             LinearLayout row = home.box(false);
             home.add(panel, row, -2, 0);
             RadioButton option = options[i] = new RadioButton(host);
@@ -87,20 +92,36 @@ final class Music {
             option.setButtonTintList(android.content.res.ColorStateList.valueOf(Home.VIOLET));
             option.setBackground(home.ripple(android.graphics.Color.TRANSPARENT, 12));
             row.addView(option, new LinearLayout.LayoutParams(0, -2, 1));
+            int ink = model == BeatBudget.LIVE ? 0xff994709
+                    : model == BeatBudget.BEATNET ? Home.VIOLET : 0xff17664e;
+            int fill = model == BeatBudget.LIVE ? 0xffffefdc
+                    : model == BeatBudget.BEATNET ? 0xffefedff : 0xffe0f6ed;
+            TextView badge = badges[i] = home.text("", 11, ink, true);
+            badge.setBackground(home.bg(fill, 12));
+            badge.setPadding(home.dp(7), home.dp(2), home.dp(7), home.dp(2));
             TextView average = averages[i] = home.text("", 13, Home.MUTED, false);
             average.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-            average.setMinHeight(home.dp(48));
-            average.setOnClickListener(v -> option.performClick());
-            average.setFocusable(false);
-            average.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            row.addView(average, new LinearLayout.LayoutParams(-2, -1));
+            // Stack the badge above the timing in narrow windows, within the 48dp row.
+            LinearLayout details = new LinearLayout(host) {
+                @Override protected void onMeasure(int width, int height) {
+                    int available = MeasureSpec.getSize(width);
+                    setOrientation(available < home.dp(410) ? VERTICAL : HORIZONTAL);
+                    super.onMeasure(width, height);
+                }
+            };
+            details.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            details.setMinimumHeight(home.dp(48));
+            details.setOnClickListener(v -> option.performClick());
+            details.setFocusable(false);
+            details.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            details.addView(badge, -2, -2);
+            average.setPaddingRelative(home.dp(8), 0, 0, 0);
+            details.addView(average, -2, -2);
+            row.addView(details, new LinearLayout.LayoutParams(-2, -2));
+            // Invisible hints still participate in measurement, keeping the card stable.
             TextView hint = modelHints[i] = home.text("", 12, Home.MUTED, false);
-            hint.setPaddingRelative(option.getCompoundPaddingStart(), 0, 0, home.dp(4));
-            hint.setOnClickListener(v -> option.performClick());
-            hint.setFocusable(false);
-            hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            home.add(panel, hint, -2, 0);
-            final int model = MODELS[i];
+            hint.setGravity(Gravity.CENTER_VERTICAL);
+            hints.addView(hint, -1, -1);
             costs[i] = new BeatBudget(prefs.getLong(COST + model, 0),
                 prefs.getLong(COST + model + ".count", 0));
             option.setOnClickListener(v -> {
@@ -108,6 +129,7 @@ final class Music {
                 selectModel(model);
             });
         }
+        home.add(panel, hints, -2, 4);
         warning = home.text("", 12, WARNING_RED, false);
         home.add(panel, warning, -2, 4);
         status = home.text("", 13, Home.MUTED, false);
@@ -282,7 +304,7 @@ final class Music {
         String value = avg < 0 ? "—" : millis(avg) + " ms";
         String label = host.tr(R.string.music_average, value);
         options[i].setText(name);
-        options[i].setContentDescription(name + ", " + label + ", " + modelHints[i].getText());
+        options[i].setContentDescription(name + ", " + badges[i].getText() + ", " + label);
         averages[i].setTextColor(overBudget[i] ? WARNING_RED : Home.MUTED);
         averages[i].setText(label);
         boolean anySlow = false;
@@ -311,7 +333,15 @@ final class Music {
         warning.setText(host.tr(R.string.music_slow_hint));
         int index = indexOf(selectedModel);
         for (int i = 0; i < options.length; i++) {
-            modelHints[i].setText(host.tr(MODELS[i] == BeatBudget.LIVE ? R.string.music_live_hint
+            badges[i].setText(host.tr(MODELS[i] == BeatBudget.LIVE ? R.string.power_high
+                    : MODELS[i] == BeatBudget.BEATNET ? R.string.power_balanced : R.string.power_low));
+            TextView hint = modelHints[i];
+            if (i == index && hint.getVisibility() != View.VISIBLE && panel.isShown()) {
+                hint.setAlpha(0f);
+                hint.animate().alpha(1f).setDuration(150).start();
+            }
+            hint.setVisibility(i == index ? View.VISIBLE : View.INVISIBLE);
+            hint.setText(host.tr(MODELS[i] == BeatBudget.LIVE ? R.string.music_live_hint
                     : MODELS[i] == BeatBudget.BEATNET ? R.string.music_beatnet_hint : R.string.music_spectrum_hint));
             showCost(i);
             options[i].setChecked(i == index);

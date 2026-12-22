@@ -115,6 +115,9 @@
     <string name="stability_hint">调高可减少节奏跳变，调低能更快跟上变速。</string>
     <string name="spacing_hint">20 ms 关闭额外间隔限制。调高可减少人声误触，过高可能漏掉快拍。</string>
     <string name="reset_filter">重置灵敏度和滤波参数</string>
+    <string name="power_high">高功耗</string>
+    <string name="power_balanced">均衡</string>
+    <string name="power_low">省电</string>
     <string name="music_live_hint">节拍识别精细，长时间使用可能增加耗电和发热。</string>
     <string name="music_beatnet_hint">兼顾节拍识别与功耗，适合长时间使用。</string>
     <string name="music_spectrum_hint">计算量小，适合省电或性能有限的设备。</string>

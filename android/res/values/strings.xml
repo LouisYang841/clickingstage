@@ -115,6 +115,9 @@
     <string name="stability_hint">Higher resists tempo jumps. Lower follows tempo changes faster.</string>
     <string name="spacing_hint">20 ms disables extra spacing. Raise to reduce vocal triggers. High values may skip fast beats.</string>
     <string name="reset_filter">Reset sensitivity and filter</string>
+    <string name="power_high">High power</string>
+    <string name="power_balanced">Balanced</string>
+    <string name="power_low">Eco</string>
     <string name="music_live_hint">Detailed beat tracking. Extended use may drain the battery faster and warm up your device.</string>
     <string name="music_beatnet_hint">Balances beat tracking and battery use for longer sessions.</string>
     <string name="music_spectrum_hint">Light on CPU and battery, even on slower devices.</string>
