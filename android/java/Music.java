@@ -28,6 +28,7 @@ final class Music {
     private final Switch toggle;
     private static final int[] MODELS = {BeatBudget.LIVE, BeatBudget.BEATNET, BeatBudget.SPECTRUM};
     private final TextView[] averages = new TextView[MODELS.length];
+    private final TextView[] modelHints = new TextView[MODELS.length];
     private final TextView warning;
     private final boolean[] overBudget = new boolean[MODELS.length];
     private static final int WARNING_RED = 0xffcb233b;
@@ -93,6 +94,12 @@ final class Music {
             average.setFocusable(false);
             average.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             row.addView(average, new LinearLayout.LayoutParams(-2, -1));
+            TextView hint = modelHints[i] = home.text("", 12, Home.MUTED, false);
+            hint.setPaddingRelative(option.getCompoundPaddingStart(), 0, 0, home.dp(4));
+            hint.setOnClickListener(v -> option.performClick());
+            hint.setFocusable(false);
+            hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            home.add(panel, hint, -2, 0);
             final int model = MODELS[i];
             costs[i] = new BeatBudget(prefs.getLong(COST + model, 0),
                 prefs.getLong(COST + model + ".count", 0));
@@ -275,7 +282,7 @@ final class Music {
         String value = avg < 0 ? "—" : millis(avg) + " ms";
         String label = host.tr(R.string.music_average, value);
         options[i].setText(name);
-        options[i].setContentDescription(name + ", " + label);
+        options[i].setContentDescription(name + ", " + label + ", " + modelHints[i].getText());
         averages[i].setTextColor(overBudget[i] ? WARNING_RED : Home.MUTED);
         averages[i].setText(label);
         boolean anySlow = false;
@@ -304,6 +311,8 @@ final class Music {
         warning.setText(host.tr(R.string.music_slow_hint));
         int index = indexOf(selectedModel);
         for (int i = 0; i < options.length; i++) {
+            modelHints[i].setText(host.tr(MODELS[i] == BeatBudget.LIVE ? R.string.music_live_hint
+                    : MODELS[i] == BeatBudget.BEATNET ? R.string.music_beatnet_hint : R.string.music_spectrum_hint));
             showCost(i);
             options[i].setChecked(i == index);
             options[i].setTextColor(i == index ? Home.VIOLET : Home.INK);
